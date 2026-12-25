@@ -123,14 +123,14 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
 
         <h2 className="font-display text-xl font-bold text-white">Masuk ke KartuKrek</h2>
         <p className="mt-1.5 text-xs text-slate-300">
-          Akun terhubung dengan ekosistem <span className="font-bold text-amber-300">sgun-core</span>. Koleksi kartu & Koin tersimpan di cloud.
+          Akun terhubung dengan ekosistem <span className="font-bold text-amber-300">sgun-core</span>. Koleksi kartu & KKCoin tersimpan di cloud.
         </p>
 
         <div className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 text-left">
           <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
             Bonus Login Harian
           </p>
-          <p className="font-display text-lg font-bold text-white">+5 Koin Free / hari</p>
+          <p className="font-display text-lg font-bold text-white">+5 KKCoin Free / hari</p>
           <p className="mt-0.5 text-[11px] text-slate-300">
             Mode tamu hanya 3×/hari dan kartu tidak tersimpan.
           </p>

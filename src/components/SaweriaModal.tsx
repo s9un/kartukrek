@@ -12,7 +12,7 @@ export function SaweriaModal({ open, username, onClose }: SaweriaModalProps) {
   if (!open) return null;
 
   const saweriaUrl = (import.meta.env.VITE_SAWERIA_URL as string | undefined) || 'https://saweria.co/';
-  const code = `KARTU:${username || 'username_anda'}`;
+  const code = `KKCoin:${username || 'username_anda'}`;
 
   const handleCopy = async () => {
     try {
@@ -41,8 +41,8 @@ export function SaweriaModal({ open, username, onClose }: SaweriaModalProps) {
             <Coins className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-display text-lg font-bold text-white">Top-Up Koin Paid</h2>
-            <p className="text-xs text-amber-200">Rp 500 = 1 Koin Paid</p>
+            <h2 className="font-display text-lg font-bold text-white">Top-Up KKCoin Paid</h2>
+            <p className="text-xs text-amber-200">Rp 500 = 1 KKCoin Paid</p>
           </div>
         </div>
 
@@ -62,7 +62,8 @@ export function SaweriaModal({ open, username, onClose }: SaweriaModalProps) {
         </div>
 
         <ul className="mt-3 space-y-1 text-[11px] text-slate-300">
-          <li>• Contoh: Rp 1.000 = 2 Koin Paid, Rp 10.000 = 20 Koin Paid.</li>
+          <li>• Contoh: Rp 1.000 = 2 KKCoin Paid, Rp 10.000 = 20 KKCoin Paid.</li>
+          <li>• Huruf besar/kecil &amp; spasi setelah &ldquo;:&rdquo; bebas (tetap terbaca otomatis).</li>
           <li>• Nominal tidak kelipatan Rp 500 dibulatkan ke bawah.</li>
           <li>• Pembelian bersifat non-refundable.</li>
         </ul>

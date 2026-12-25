@@ -31,18 +31,22 @@ create table if not exists kartukrek.series (
   name text not null,
   description text,
   total_cards integer not null default 50,
+  coin_cost integer not null default 1 check (coin_cost >= 1),
   is_active boolean not null default true,
   sort_order integer not null default 1,
   created_at timestamptz not null default now()
 );
 
-insert into kartukrek.series (id, code, name, description, total_cards, is_active, sort_order)
+alter table kartukrek.series add column if not exists coin_cost integer not null default 1 check (coin_cost >= 1);
+
+insert into kartukrek.series (id, code, name, description, total_cards, coin_cost, is_active, sort_order)
 values (
   'retro-arcana',
   'RA1',
   'Retro Arcana',
   'Seri perdana 50 kartu (22 Common, 14 Uncommon, 9 Rare, 4 SS, 1 SSR).',
   50,
+  1,
   true,
   1
 )
@@ -208,15 +212,17 @@ begin
     raise exception 'Wallet tidak ditemukan';
   end if;
 
-  -- Spend Koin Free first, then Koin Paid
-  if w.free_coins > 0 then
-    next_free := w.free_coins - 1;
+  -- Spend KKCoin Free first, then KKCoin Paid (supports multi-coin series e.g. 2/3/5 KKCoin)
+  if (w.free_coins + w.paid_coins) < s.coin_cost then
+    raise exception 'KKCoin tidak cukup (butuh % KKCoin)', s.coin_cost;
+  end if;
+
+  if w.free_coins >= s.coin_cost then
+    next_free := w.free_coins - s.coin_cost;
     next_paid := w.paid_coins;
-  elsif w.paid_coins > 0 then
-    next_free := w.free_coins;
-    next_paid := w.paid_coins - 1;
   else
-    raise exception 'Koin habis';
+    next_free := 0;
+    next_paid := w.paid_coins - (s.coin_cost - w.free_coins);
   end if;
 
   next_rare := w.pulls_since_rare + 1;
@@ -363,7 +369,7 @@ begin
 end;
 $$;
 
--- 10. Service-role-only helper for sgun-core saweria-webhook (`KARTU:<username>`)
+-- 10. Service-role-only helper for sgun-core saweria-webhook (`KKCoin:<username>`)
 create or replace function kartukrek.credit_paid_coins(
   p_user_id uuid,
   p_amount integer

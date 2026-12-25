@@ -1,6 +1,7 @@
 import { Component, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { Html, OrbitControls } from '@react-three/drei';
+import { Coins, RotateCw, Sparkles } from 'lucide-react';
 import * as THREE from 'three';
 import type { CardItem, CardSeriesInfo } from '../data/cards';
 import {
@@ -39,6 +40,7 @@ interface MachineModelProps {
   phase: MachinePhase;
   krekCount: number;
   dispensedCard: CardItem | null;
+  hideTooltips: boolean;
   onCoinSlotClick: () => void;
   onKnobTurn: () => void;
   onCardClick: () => void;
@@ -52,6 +54,7 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
   phase,
   krekCount,
   dispensedCard,
+  hideTooltips,
   onCoinSlotClick,
   onKnobTurn,
   onCardClick,
@@ -69,7 +72,7 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
   const posterTex = useMemo(() => createPosterTexture(series), [series]);
   const instructionTex = useMemo(() => createInstructionTexture(), []);
   const knobArrowTex = useMemo(() => createKnobArrowTexture(), []);
-  const coinLabelTex = useMemo(() => createCoinPlateLabelTexture(), []);
+  const coinLabelTex = useMemo(() => createCoinPlateLabelTexture(series.coinCost), [series.coinCost]);
   const cardFaceTex = useMemo(() => createCardFaceTexture(dispensedCard), [dispensedCard]);
 
   useEffect(() => () => posterTex.dispose(), [posterTex]);
@@ -81,9 +84,9 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // 1. Rotate white knob clockwise by 72 deg per krek (360 deg total for 5 kreks)
-    const targetKnobAngle = -krekCount * ((Math.PI * 2) / 5);
-    knobAngleRef.current = THREE.MathUtils.lerp(knobAngleRef.current, targetKnobAngle, dt * 16);
+    // 1. Rotate white knob clockwise by 3 full turns per tap (15 full turns total after 5 kreks!)
+    const targetKnobAngle = -krekCount * (Math.PI * 2 * 3);
+    knobAngleRef.current = THREE.MathUtils.lerp(knobAngleRef.current, targetKnobAngle, dt * 7.5);
     if (knobRef.current) {
       knobRef.current.rotation.z = knobAngleRef.current;
     }
@@ -107,15 +110,15 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
       }
     }
 
-    // 3. Card slide-out animation from lower-left horizontal slot
-    const targetSlide = phase === 'dispensing' || phase === 'ready' ? 1 : 0;
-    cardSlideRef.current = THREE.MathUtils.lerp(
-      cardSlideRef.current,
-      targetSlide,
-      dt * (targetSlide === 1 ? 6.5 : 14)
-    );
+    // 3. Card slide-out animation; disappear immediately after tap (no slide-back-in)
+    const shouldShowCard = phase === 'dispensing' || phase === 'ready';
+    if (shouldShowCard) {
+      cardSlideRef.current = THREE.MathUtils.lerp(cardSlideRef.current, 1, dt * 6.5);
+    } else {
+      cardSlideRef.current = 0;
+    }
     if (cardRef.current) {
-      const showCard = cardSlideRef.current > 0.03;
+      const showCard = shouldShowCard && cardSlideRef.current > 0.03;
       cardRef.current.visible = showCard;
       cardRef.current.position.z = 0.22 + cardSlideRef.current * 0.72;
       cardRef.current.position.y = 0.14 - cardSlideRef.current * 0.04;
@@ -264,12 +267,29 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
           <boxGeometry args={[0.032, 0.24, 0.02]} />
           <meshStandardMaterial color="#09090b" roughness={0.9} />
         </mesh>
-        {/* Highlight ring when ready to insert coin */}
+        {/* Highlight ring & interactive tooltip when ready to insert coin */}
         {phase === 'idle' && (
-          <mesh position={[0, 0.14, 0.042]}>
-            <ringGeometry args={[0.09, 0.115, 24]} />
-            <meshBasicMaterial color="#fde047" transparent opacity={0.85} />
-          </mesh>
+          <>
+            <mesh position={[0, 0.14, 0.042]}>
+              <ringGeometry args={[0.09, 0.115, 24]} />
+              <meshBasicMaterial color="#fde047" transparent opacity={0.85} />
+            </mesh>
+            {!hideTooltips && (
+              <Html position={[0, 0.34, 0.12]} center zIndexRange={[10, 0]}>
+                <button
+                  type="button"
+                  onClick={onCoinSlotClick}
+                  className="animate-tooltip-float group relative flex items-center gap-2 whitespace-nowrap rounded-2xl border-2 border-amber-300 bg-gradient-to-b from-[#2b1418] to-[#17090c] px-4 py-2.5 text-left text-xs font-extrabold tracking-wide text-amber-100 shadow-[0_10px_28px_rgba(251,191,36,0.5)] transition-transform duration-150 hover:scale-105 active:scale-95 sm:text-sm"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300 ring-1 ring-amber-300/50">
+                    <Coins className="h-4 w-4" />
+                  </span>
+                  <span>Tap/Klik untuk Masukkan KKCoin ({series.coinCost})</span>
+                  <span className="absolute left-1/2 top-full -translate-x-1/2 border-[8px] border-transparent border-t-amber-300" />
+                </button>
+              </Html>
+            )}
+          </>
         )}
         {/* Small chrome return lever / button */}
         <mesh position={[0, -0.1, 0.045]} rotation={[Math.PI / 2, 0, 0]}>
@@ -303,19 +323,36 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
       </group>
 
       {/* === SLIDING 3D DISPENSED CARD === */}
-      <mesh
-        ref={cardRef}
-        visible={false}
-        position={[-0.3, 0.14, 0.22]}
-        rotation={[-Math.PI / 2 + 0.08, 0, 0]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onCardClick();
-        }}
-      >
-        <boxGeometry args={[0.66, 0.92, 0.012]} />
-        <meshStandardMaterial map={cardFaceTex} roughness={0.28} metalness={0.18} />
-      </mesh>
+      <group>
+        <mesh
+          ref={cardRef}
+          visible={false}
+          position={[-0.3, 0.14, 0.22]}
+          rotation={[-Math.PI / 2 + 0.08, 0, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCardClick();
+          }}
+        >
+          <boxGeometry args={[0.66, 0.92, 0.012]} />
+          <meshStandardMaterial map={cardFaceTex} roughness={0.28} metalness={0.18} />
+        </mesh>
+        {phase === 'ready' && !hideTooltips && (
+          <Html position={[-0.3, 0.5, 1.04]} center zIndexRange={[10, 0]}>
+            <button
+              type="button"
+              onClick={onCardClick}
+              className="animate-tooltip-float group relative flex items-center gap-2 whitespace-nowrap rounded-2xl border-2 border-emerald-300 bg-gradient-to-b from-emerald-900 to-[#062119] px-4 py-2.5 text-left text-xs font-extrabold tracking-wide text-emerald-50 shadow-[0_10px_28px_rgba(16,185,129,0.55)] transition-transform duration-150 hover:scale-105 active:scale-95 sm:text-sm"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-300/50">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <span>Tap/Klik untuk Ambil Kartu</span>
+              <span className="absolute left-1/2 top-full -translate-x-1/2 border-[8px] border-transparent border-t-emerald-300" />
+            </button>
+          </Html>
+        )}
+      </group>
 
       {/* === ICONIC LARGE WHITE KNURLED DIAL KNOB (LOWER RIGHT) === */}
       <group
@@ -358,12 +395,29 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
           </mesh>
         </group>
 
-        {/* Subtle glowing ring prompting user when coin is inserted */}
+        {/* Subtle glowing ring & interactive tooltip prompting user when coin is inserted */}
         {phase === 'cranking' && (
-          <mesh position={[0, 0, 0.04]}>
-            <ringGeometry args={[0.39, 0.43, 32]} />
-            <meshBasicMaterial color="#fde047" transparent opacity={0.9} />
-          </mesh>
+          <>
+            <mesh position={[0, 0, 0.04]}>
+              <ringGeometry args={[0.39, 0.43, 32]} />
+              <meshBasicMaterial color="#fde047" transparent opacity={0.9} />
+            </mesh>
+            {!hideTooltips && (
+              <Html position={[0, 0.64, 0.34]} center zIndexRange={[10, 0]}>
+                <button
+                  type="button"
+                  onClick={onKnobTurn}
+                  className="animate-tooltip-float group relative flex items-center gap-2 whitespace-nowrap rounded-2xl border-2 border-white bg-gradient-to-b from-[#2b1418] to-[#17090c] px-4 py-2.5 text-left text-xs font-extrabold tracking-wide text-white shadow-[0_10px_28px_rgba(255,255,255,0.42)] transition-transform duration-150 hover:scale-105 active:scale-95 sm:text-sm"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/15 text-amber-200 ring-1 ring-white/40">
+                    <RotateCw className="h-4 w-4" />
+                  </span>
+                  <span>Tap/Klik untuk Putar</span>
+                  <span className="absolute left-1/2 top-full -translate-x-1/2 border-[8px] border-transparent border-t-white" />
+                </button>
+              </Html>
+            )}
+          </>
         )}
       </group>
 
@@ -512,6 +566,7 @@ export const KartuKrekMachineScene = memo(function KartuKrekMachineScene({
               phase={phase}
               krekCount={krekCount}
               dispensedCard={dispensedCard}
+              hideTooltips={paused || !sceneReady}
               onCoinSlotClick={onCoinSlotClick}
               onKnobTurn={onKnobTurn}
               onCardClick={onCardClick}

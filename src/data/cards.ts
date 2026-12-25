@@ -23,6 +23,7 @@ export interface CardSeriesInfo {
   description: string;
   isActive: boolean;
   totalCards: number;
+  coinCost: number; // 1 KKCoin for Series 1; future series can use 2/3/5 KKCoin
   posterAccent: string;
   posterBg: [string, string];
 }
@@ -126,6 +127,7 @@ export const SERIES_LIST: CardSeriesInfo[] = [
     description: 'Seri perdana 50 kartu placeholder acak (22 C, 14 U, 9 R, 4 SS, 1 SSR).',
     isActive: true,
     totalCards: 50,
+    coinCost: 1,
     posterAccent: '#facc15',
     posterBg: ['#1e1b4b', '#be123c'],
   },

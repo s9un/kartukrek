@@ -4,6 +4,8 @@
 class KartuKrekSoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private krekBuffer: AudioBuffer | null = null;
+  private krekLoading: Promise<void> | null = null;
 
   setMuted(muted: boolean) {
     this.muted = muted;
@@ -26,6 +28,22 @@ class KartuKrekSoundEngine {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  // Preload custom krek.mp3 into Web Audio buffer for instant zero-latency playback
+  preloadKrek() {
+    if (this.krekBuffer || this.krekLoading || typeof window === 'undefined') return;
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    this.krekLoading = fetch('/audio/krek.mp3')
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error('Audio fetch failed'))))
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        this.krekBuffer = decoded;
+      })
+      .catch(() => {
+        this.krekLoading = null;
+      });
   }
 
   // Metallic coin drop & clink inside the chute
@@ -52,10 +70,24 @@ class KartuKrekSoundEngine {
     });
   }
 
-  // Crisp mechanical plastic ratchet "KREK!" sound (slightly higher pitch on step 1..5)
+  // Authentic uploaded "KREK!" audio clip with Web Audio fallback
   playKrek(step: number) {
     const ctx = this.getCtx();
     if (!ctx) return;
+
+    if (this.krekBuffer) {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = this.krekBuffer;
+      gain.gain.setValueAtTime(1.0, ctx.currentTime);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(0);
+      return;
+    }
+
+    // Trigger load for next turn & use instant synth fallback for this tap
+    this.preloadKrek();
     const now = ctx.currentTime;
 
     // 1. Short filtered white-noise burst for authentic plastic gear snap

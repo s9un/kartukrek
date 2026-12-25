@@ -2,12 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { User } from '@supabase/supabase-js';
 import {
   BookOpen,
-  Coins,
   LogIn,
   LogOut,
-  RotateCw,
   Settings,
-  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -155,7 +152,7 @@ export function App() {
       } | null;
 
       if (claimed?.claimed) {
-        showToast('Bonus login harian: +5 Koin Free!', 'ok');
+        showToast('Bonus login harian: +5 KKCoin Free!', 'ok');
       }
 
       // 3. Load wallet + pity state
@@ -249,14 +246,16 @@ export function App() {
   const handleInsertCoin = useCallback(async () => {
     if (phase !== 'idle' || revealOpen || insertInFlightRef.current || !sceneReady) return;
 
+    const cost = activeSeries.coinCost;
+
     if (!user) {
-      if (guestCoins <= 0) {
+      if (guestCoins < cost) {
         setAuthOpen(true);
-        showToast('3× percobaan tamu habis! Login untuk +5 Koin Free/hari.', 'err');
+        showToast('3× percobaan tamu habis! Login untuk +5 KKCoin Free/hari.', 'err');
         return;
       }
       insertInFlightRef.current = true;
-      const nextCoins = guestCoins - 1;
+      const nextCoins = guestCoins - cost;
       setGuestCoins(nextCoins);
       saveGuestCoins(nextCoins);
 
@@ -266,6 +265,7 @@ export function App() {
       setPendingHitPity(roll.hitPity);
       setPity(roll.nextPity);
 
+      soundEngine.preloadKrek();
       soundEngine.playCoinInsert();
       setKrekCount(0);
       setPhase('inserting');
@@ -276,9 +276,9 @@ export function App() {
       return;
     }
 
-    if (freeCoins + paidCoins <= 0) {
+    if (freeCoins + paidCoins < cost) {
       setSaweriaOpen(true);
-      showToast('Koin habis! Top-up lewat Saweria untuk lanjut.', 'err');
+      showToast(`Butuh ${cost} KKCoin! Top-up lewat Saweria untuk lanjut.`, 'err');
       return;
     }
 
@@ -289,7 +289,7 @@ export function App() {
     });
     if (error) {
       insertInFlightRef.current = false;
-      showToast(`Gagal memproses koin: ${error.message}`, 'err');
+      showToast(`Gagal memproses KKCoin: ${error.message}`, 'err');
       return;
     }
 
@@ -321,6 +321,7 @@ export function App() {
     // Save to local owned counts right away so Album updates after reveal
     setOwnedCounts((prev) => ({ ...prev, [matched.id]: res.quantity }));
 
+    soundEngine.preloadKrek();
     soundEngine.playCoinInsert();
     setKrekCount(0);
     setPhase('inserting');
@@ -329,6 +330,7 @@ export function App() {
       insertInFlightRef.current = false;
     }, 520);
   }, [
+    activeSeries.coinCost,
     activeSeries.id,
     freeCoins,
     guestCoins,
@@ -412,7 +414,7 @@ export function App() {
       };
       setOwnedCounts((prev) => ({ ...prev, [card.id]: res.new_quantity }));
       setFreeCoins(res.free_coins);
-      showToast(`Berhasil tukar! +${res.coins_earned} Koin Free`, 'ok');
+      showToast(`Berhasil tukar! +${res.coins_earned} KKCoin Free`, 'ok');
     },
     [showToast, user]
   );
@@ -605,7 +607,7 @@ export function App() {
         </div>
       )}
 
-      {/* Bottom Action Dock */}
+      {/* Compact Bottom Status Bar (no action buttons — interact directly via 3D tooltips!) */}
       <footer
         className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 px-4 pt-2"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
@@ -628,63 +630,6 @@ export function App() {
             </span>
           </div>
         )}
-
-        {/* Primary interactive button */}
-        <div className="pointer-events-auto w-full max-w-xs">
-          {phase === 'idle' && (
-            <button
-              type="button"
-              disabled={!sceneReady}
-              onClick={handleInsertCoin}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 py-3.5 text-sm font-extrabold tracking-wide text-white shadow-[0_8px_28px_rgba(220,38,38,0.45)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
-            >
-              <Coins className="h-5 w-5" />
-              {sceneReady ? 'MASUKKAN KOIN' : 'MEMUAT...'}
-            </button>
-          )}
-
-          {phase === 'inserting' && (
-            <button
-              type="button"
-              disabled
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-600/70 py-3.5 text-sm font-extrabold text-white"
-            >
-              MEMASUKKAN KOIN...
-            </button>
-          )}
-
-          {phase === 'cranking' && (
-            <button
-              type="button"
-              onClick={handleKnobTurn}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-slate-100 via-white to-amber-100 py-3.5 text-sm font-extrabold text-slate-950 shadow-[0_8px_28px_rgba(255,255,255,0.3)] transition active:scale-[0.96]"
-            >
-              <RotateCw className="h-5 w-5" />
-              PUTAR KNOB! (KREK {krekCount}/5)
-            </button>
-          )}
-
-          {phase === 'dispensing' && (
-            <button
-              type="button"
-              disabled
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700/70 py-3.5 text-sm font-extrabold text-white"
-            >
-              KARTU KELUAR...
-            </button>
-          )}
-
-          {phase === 'ready' && (
-            <button
-              type="button"
-              onClick={handleTakeCard}
-              className="flex w-full animate-pulse items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 py-3.5 text-sm font-extrabold text-slate-950 shadow-[0_8px_28px_rgba(16,185,129,0.5)] active:scale-[0.98]"
-            >
-              <Sparkles className="h-5 w-5" />
-              AMBIL KARTU!
-            </button>
-          )}
-        </div>
 
         {/* Compact pity counter */}
         <div className="rounded-full border border-white/10 bg-[#1a0b0e]/85 px-3 py-1 text-[10px] font-semibold text-slate-300">

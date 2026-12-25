@@ -50,9 +50,9 @@ export function AlbumModal({
     (selected?.tier === 'common' ? selectedQty >= 5 : selectedQty >= 2);
   const salvageLabel =
     selected?.tier === 'common'
-      ? 'Tukar 4 Duplikat → +1 Koin Free'
+      ? 'Tukar 4 Duplikat → +1 KKCoin Free'
       : selectedCfg
-        ? `Tukar 1 Duplikat → +${selectedCfg.salvageCoins} Koin Free`
+        ? `Tukar 1 Duplikat → +${selectedCfg.salvageCoins} KKCoin Free`
         : '';
 
   return (

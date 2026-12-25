@@ -20,7 +20,7 @@ npm run dev
 ## Integrasi Supabase & `sgun-core`
 1. Pastikan `sgun-core/supabase/schema_core.sql` sudah dijalankan.
 2. Jalankan `supabase/schema.sql` di Supabase SQL Editor untuk membuat schema `kartukrek`.
-3. Di `sgun-core/supabase/functions/saweria-webhook/index.ts`, tambahkan routing prefix `KARTU:<username>` → `kartukrek.credit_paid_coins(user_id, floor(amount / 500))`.
+3. Di `sgun-core/supabase/functions/saweria-webhook/index.ts`, routing prefix `KKCoin:<username>` → `kartukrek.wallets.paid_coins` (`floor(amount / 500)`).
 
 ## Mengganti Gambar Kartu Placeholder
 Cukup isi properti `imageUrl` (misal `/cards/retro-arcana/001.webp`) pada setiap kartu di `src/data/cards.ts`.

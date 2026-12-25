@@ -104,7 +104,7 @@ export function createPosterTexture(series: CardSeriesInfo): THREE.CanvasTexture
     ctx.fillRect(42, 576, w - 84, 34);
     ctx.fillStyle = '#fde68a';
     ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(`KODE ${series.code} • 5× KREK = 1 KARTU`, w / 2, 594);
+    ctx.fillText(`KODE ${series.code} • ${series.coinCost} KKCOIN • 5× KREK`, w / 2, 594);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -140,9 +140,9 @@ export function createInstructionTexture(): THREE.CanvasTexture {
 
     // Three white step boxes
     const steps: [string, string, string][] = [
-      ['1', 'MASUKKAN KOIN', 'Klik slot koin / tombol'],
+      ['1', 'MASUKKAN KKCOIN', 'Tap slot koin'],
       ['2', 'PUTAR KNOB 5×', 'Bunyi KREK 5 kali'],
-      ['3', 'AMBIL KARTU', 'Klik kartu yang keluar'],
+      ['3', 'AMBIL KARTU', 'Tap kartu yang keluar'],
     ];
     const boxW = 224;
     const gap = 20;
@@ -235,7 +235,7 @@ export function createKnobArrowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createCoinPlateLabelTexture(): THREE.CanvasTexture {
+export function createCoinPlateLabelTexture(coinCost: number): THREE.CanvasTexture {
   const w = 160;
   const h = 160;
   const canvas = document.createElement('canvas');
@@ -253,11 +253,11 @@ export function createCoinPlateLabelTexture(): THREE.CanvasTexture {
     ctx.font = '800 54px "Fredoka", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('1', w / 2, 56);
+    ctx.fillText(String(coinCost), w / 2, 56);
 
     ctx.fillStyle = '#dc2626';
-    ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('KOIN', w / 2, 102);
+    ctx.font = '800 20px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('KKCOIN', w / 2, 102);
 
     ctx.fillStyle = '#475569';
     ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';

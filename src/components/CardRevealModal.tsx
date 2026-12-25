@@ -63,7 +63,7 @@ export function CardRevealModal({
             ? 'Mode tamu: kartu hanya preview dan tidak disimpan.'
             : isNew
               ? 'Kartu berhasil masuk ke Album Koleksi Anda!'
-              : 'Duplikat ditambahkan ke Album (bisa ditukar jadi Koin Free).'}
+              : 'Duplikat ditambahkan ke Album (bisa ditukar jadi KKCoin Free).'}
         </p>
 
         <div className="mt-4 flex gap-2">
