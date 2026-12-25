@@ -40,8 +40,8 @@ export function UsernameModal({ open, onSave }: UsernameModalProps) {
           <UserCheck className="h-6 w-6" />
         </div>
         <h2 className="font-display text-xl font-bold text-white">Buat Username</h2>
-        <p className="mt-1 text-xs text-slate-300">
-          Username ini berlaku permanen di seluruh game <span className="font-bold text-amber-200">sgun-core</span>.
+        <p className="mt-1 text-xs leading-relaxed text-slate-300">
+          Gunakan huruf kecil &amp; angka saja (3–20 karakter, tanpa spasi/tanda baca). Username bersifat permanen dan tidak dapat diganti.
         </p>
 
         <input

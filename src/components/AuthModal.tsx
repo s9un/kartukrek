@@ -152,8 +152,8 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         </div>
 
         <h2 className="font-display text-xl font-bold text-white">Masuk ke KartuKrek</h2>
-        <p className="mt-1.5 text-xs text-slate-300">
-          Akun terhubung dengan ekosistem <span className="font-bold text-amber-300">sgun-core</span>. Koleksi kartu & KKCoin tersimpan di cloud.
+        <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+          Simpan koleksi kartu dan KKCoin Anda secara otomatis di cloud agar bisa diakses dari perangkat mana saja.
         </p>
 
         <div className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 text-left">
