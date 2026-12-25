@@ -1,6 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogIn, X } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+
+const GOOGLE_CLIENT_ID = (
+  (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
+).trim();
 
 interface AuthModalProps {
   open: boolean;
@@ -21,7 +25,7 @@ declare global {
 }
 
 async function createGoogleNoncePair(): Promise<{ rawNonce: string; hashedNonce: string }> {
-  const bytes = new Uint8Array(24);
+  const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   const rawNonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawNonce));
@@ -30,14 +34,17 @@ async function createGoogleNoncePair(): Promise<{ rawNonce: string; hashedNonce:
 }
 
 export function AuthModal({ open, onClose }: AuthModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [gisReady, setGisReady] = useState(false);
+  const [gisFailed, setGisFailed] = useState(false);
   const btnRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open || !isSupabaseConfigured || !supabase) return;
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-    if (!clientId || !btnRef.current) return;
+    if (!open || !isSupabaseConfigured || !supabase || !GOOGLE_CLIENT_ID) return;
+    const client = supabase;
 
     let cancelled = false;
     const loadGis = () =>
@@ -66,27 +73,44 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         if (cancelled || !btnRef.current || !window.google?.accounts?.id) return;
         btnRef.current.innerHTML = '';
         window.google.accounts.id.initialize({
-          client_id: clientId,
+          client_id: GOOGLE_CLIENT_ID,
+          ux_mode: 'popup',
+          context: 'signin',
           nonce: hashedNonce,
           callback: async (response: { credential?: string }) => {
-            if (!response.credential || !supabase) return;
-            const { error } = await supabase.auth.signInWithIdToken({
+            if (!response.credential) {
+              setErrorMsg('Login Google dibatalkan atau gagal mendapatkan token.');
+              return;
+            }
+            setErrorMsg(null);
+            setLoading(true);
+            const { error } = await client.auth.signInWithIdToken({
               provider: 'google',
               token: response.credential,
               nonce: rawNonce,
             });
-            if (!error) onCloseRef.current();
+            setLoading(false);
+            if (error) {
+              setErrorMsg(error.message);
+            } else {
+              onCloseRef.current();
+            }
           },
         });
         window.google.accounts.id.renderButton(btnRef.current, {
+          type: 'standard',
           theme: 'outline',
           size: 'large',
           shape: 'pill',
-          width: 300,
           text: 'continue_with',
+          width: 300,
+          logo_alignment: 'center',
+          locale: 'id',
         });
+        setGisReady(true);
+        setGisFailed(false);
       } catch {
-        // Fallback OAuth button below handles errors cleanly
+        if (!cancelled) setGisFailed(true);
       }
     })();
 
@@ -99,10 +123,16 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
 
   const handleOAuthFallback = async () => {
     if (!supabase) return;
-    await supabase.auth.signInWithOAuth({
+    setErrorMsg(null);
+    setLoading(true);
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: window.location.origin + window.location.pathname },
     });
+    if (error) {
+      setErrorMsg(error.message);
+      setLoading(false);
+    }
   };
 
   return (
@@ -136,21 +166,30 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           </p>
         </div>
 
+        {errorMsg && (
+          <p className="mt-3 rounded-xl border border-red-400/40 bg-red-500/15 px-3 py-2 text-[11px] font-semibold text-red-200">
+            {errorMsg}
+          </p>
+        )}
+
         <div className="mt-5 flex flex-col items-center gap-2.5">
           {isSupabaseConfigured ? (
             <>
-              <div
-                ref={btnRef}
-                style={{ colorScheme: 'light' }}
-                className="flex min-h-[40px] w-[300px] justify-center overflow-hidden rounded-full"
-              />
-              {!import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+              {GOOGLE_CLIENT_ID && (
+                <div
+                  ref={btnRef}
+                  style={{ colorScheme: 'light' }}
+                  className="flex min-h-[40px] w-[300px] justify-center overflow-hidden rounded-full"
+                />
+              )}
+              {(!GOOGLE_CLIENT_ID || gisFailed || !gisReady) && (
                 <button
                   type="button"
+                  disabled={loading}
                   onClick={handleOAuthFallback}
-                  className="h-[40px] w-[300px] rounded-full bg-white text-sm font-bold text-slate-900 hover:bg-slate-100"
+                  className="h-[40px] w-[300px] rounded-full bg-white text-sm font-bold text-slate-900 hover:bg-slate-100 disabled:opacity-60"
                 >
-                  Continue with Google
+                  {loading ? 'Memproses...' : 'Continue with Google'}
                 </button>
               )}
             </>
