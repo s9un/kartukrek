@@ -41,10 +41,10 @@ alter table kartukrek.series add column if not exists coin_cost integer not null
 
 insert into kartukrek.series (id, code, name, description, total_cards, coin_cost, is_active, sort_order)
 values (
-  'retro-arcana',
-  'RA1',
-  'Retro Arcana',
-  'Seri perdana 50 kartu (22 Common, 14 Uncommon, 9 Rare, 4 SS, 1 SSR).',
+  'aegis-prime',
+  'AP1',
+  'Aegis Prime',
+  'Seri perdana 50 unit mecha kuno peninggalan era Aegis (22 Common, 14 Uncommon, 9 Rare, 4 SS, 1 SSR).',
   50,
   1,
   true,
@@ -174,7 +174,7 @@ end;
 $$;
 
 -- 8. RPC: Pull 1 Card (server-authoritative RNG + Soft/Hard Pity 10/30/80)
-create or replace function kartukrek.pull_card(target_series text default 'retro-arcana')
+create or replace function kartukrek.pull_card(target_series text default 'aegis-prime')
 returns jsonb
 language plpgsql
 security definer set search_path = kartukrek, public, pg_temp
@@ -252,17 +252,18 @@ begin
     end if;
   end if;
 
-  -- Series 1 (`retro-arcana`): 1 SSR, 4 SS (2..5), 9 R (6..14), 14 U (15..28), 22 C (29..50)
+  -- Series 1 (`aegis-prime` / `AP1`) classic order:
+  -- 22 C (1..22), 14 U (23..36), 9 R (37..45), 4 SS (46..49), 1 SSR (50)
   if chosen_tier = 'ssr' then
-    card_num := 1;
+    card_num := 50;
   elsif chosen_tier = 'ss' then
-    card_num := 2 + floor(random() * 4)::integer;
+    card_num := 46 + floor(random() * 4)::integer;
   elsif chosen_tier = 'rare' then
-    card_num := 6 + floor(random() * 9)::integer;
+    card_num := 37 + floor(random() * 9)::integer;
   elsif chosen_tier = 'uncommon' then
-    card_num := 15 + floor(random() * 14)::integer;
+    card_num := 23 + floor(random() * 14)::integer;
   else
-    card_num := 29 + floor(random() * 22)::integer;
+    card_num := 1 + floor(random() * 22)::integer;
   end if;
 
   chosen_card_id := lower(s.code) || '-' || lpad(card_num::text, 3, '0');
@@ -397,6 +398,111 @@ end;
 $$;
 
 revoke all on function kartukrek.claim_daily_coins() from public, anon;
+
+-- 11. Album Milestone Claims (10 / 25 / 40 / 50 unique cards -> bonus KKCoin Free)
+create table if not exists kartukrek.milestone_claims (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  series_id text not null references kartukrek.series(id),
+  target_count integer not null check (target_count in (10, 25, 40, 50)),
+  claimed_at timestamptz not null default now(),
+  primary key (user_id, series_id, target_count)
+);
+
+grant select on kartukrek.milestone_claims to authenticated;
+revoke insert, update, delete on kartukrek.milestone_claims from anon, authenticated;
+alter table kartukrek.milestone_claims enable row level security;
+
+drop policy if exists "Users read own KartuKrek milestones" on kartukrek.milestone_claims;
+create policy "Users read own KartuKrek milestones" on kartukrek.milestone_claims for select using (auth.uid() = user_id);
+
+drop trigger if exists trg_kartukrek_guard_milestones on kartukrek.milestone_claims;
+create trigger trg_kartukrek_guard_milestones
+  before insert or update on kartukrek.milestone_claims
+  for each row execute function kartukrek.guard_client_mutation();
+
+create or replace function kartukrek.claim_milestone(
+  target_series text,
+  target_count integer
+)
+returns jsonb
+language plpgsql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+  unique_cnt integer;
+  reward integer;
+  new_free integer;
+begin
+  if uid is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  if target_count = 10 then reward := 2;
+  elsif target_count = 25 then reward := 5;
+  elsif target_count = 40 then reward := 10;
+  elsif target_count = 50 then reward := 20;
+  else raise exception 'Milestone tidak valid';
+  end if;
+
+  select count(*)::integer into unique_cnt
+  from kartukrek.user_cards
+  where user_id = uid and series_id = target_series and quantity > 0;
+
+  if unique_cnt < target_count then
+    raise exception 'Koleksi unik belum mencapai % kartu', target_count;
+  end if;
+
+  perform set_config('kartukrek.trusted_rpc', '1', true);
+
+  insert into kartukrek.milestone_claims (user_id, series_id, target_count)
+  values (uid, target_series, target_count);
+
+  update kartukrek.wallets
+  set free_coins = free_coins + reward,
+      updated_at = now()
+  where user_id = uid
+  returning free_coins into new_free;
+
+  perform set_config('kartukrek.trusted_rpc', '0', true);
+
+  return jsonb_build_object(
+    'target_count', target_count,
+    'reward_coins', reward,
+    'free_coins', new_free
+  );
+end;
+$$;
+
+revoke all on function kartukrek.claim_milestone(text, integer) from public, anon;
+
+-- 12. Public Collector Leaderboard (top 20 per series)
+create or replace function kartukrek.get_leaderboard(target_series text default 'aegis-prime')
+returns table (
+  username text,
+  unique_cards integer,
+  total_pulls integer,
+  ssr_count integer
+)
+language sql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+  select
+    p.username,
+    count(uc.card_id) filter (where uc.quantity > 0)::integer as unique_cards,
+    coalesce(w.total_pulls, 0)::integer as total_pulls,
+    count(uc.card_id) filter (where uc.quantity > 0 and uc.tier = 'ssr')::integer as ssr_count
+  from kartukrek.user_cards uc
+  join public.profiles p on p.id = uc.user_id
+  left join kartukrek.wallets w on w.user_id = uc.user_id
+  where uc.series_id = target_series
+    and p.username is not null
+  group by p.id, p.username, w.total_pulls
+  order by unique_cards desc, ssr_count desc, total_pulls asc
+  limit 20;
+$$;
+
+grant execute on function kartukrek.get_leaderboard(text) to anon, authenticated;
 revoke all on function kartukrek.pull_card(text) from public, anon;
 revoke all on function kartukrek.salvage_card(text, text, text) from public, anon;
 revoke all on function kartukrek.credit_paid_coins(uuid, integer) from public, anon, authenticated;

@@ -31,6 +31,52 @@ body,
   animation: holo-sweep 2.4s ease-in-out infinite;
 }
 
+@keyframes ssr-prism-shift {
+  0% {
+    background-position: 0% 50%;
+    opacity: 0.24;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 0.42;
+  }
+  100% {
+    background-position: 0% 50%;
+    opacity: 0.24;
+  }
+}
+
+.animate-ssr-prism {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.14) 0px,
+      rgba(255, 255, 255, 0.14) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.14) 0px,
+      rgba(255, 255, 255, 0.14) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    linear-gradient(
+      125deg,
+      rgba(250, 204, 21, 0.55) 0%,
+      rgba(244, 114, 182, 0.55) 25%,
+      rgba(56, 189, 248, 0.6) 50%,
+      rgba(52, 211, 153, 0.55) 75%,
+      rgba(250, 204, 21, 0.55) 100%
+    );
+  background-size: 100% 100%, 100% 100%, 240% 240%;
+  mix-blend-mode: screen;
+  animation: ssr-prism-shift 3.4s ease-in-out infinite;
+  will-change: background-position, opacity;
+}
+
+
 @keyframes confetti-fall {
   0% {
     transform: translateY(-10vh) rotate(0deg);

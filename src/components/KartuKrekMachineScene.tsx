@@ -1,6 +1,6 @@
 import { Component, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Html, OrbitControls } from '@react-three/drei';
+import { Html, OrbitControls, useTexture } from '@react-three/drei';
 import { Coins, RotateCw, Sparkles } from 'lucide-react';
 import * as THREE from 'three';
 import type { CardItem, CardSeriesInfo } from '../data/cards';
@@ -48,6 +48,45 @@ interface MachineModelProps {
 }
 
 const KNURL_ANGLES = Array.from({ length: 18 }, (_, i) => (i * Math.PI * 2) / 18);
+
+function DispensedCardArt({ imageUrl }: { imageUrl: string }) {
+  const tex = useTexture(imageUrl);
+  useEffect(() => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }, [tex]);
+  return (
+    <mesh position={[0, 0.006, 0.007]}>
+      <planeGeometry args={[0.598, 0.664]} />
+      <meshStandardMaterial map={tex} roughness={0.28} metalness={0.08} />
+    </mesh>
+  );
+}
+
+function PosterSSRPreview({ imageUrl }: { imageUrl: string }) {
+  const tex = useTexture(imageUrl);
+  useEffect(() => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }, [tex]);
+  return (
+    <group position={[0, 0.09, 0.029]}>
+      {/* Rainbow-gold foil display backing */}
+      <mesh position={[0, 0, -0.001]}>
+        <planeGeometry args={[0.62, 0.8]} />
+        <meshStandardMaterial
+          color="#fde047"
+          emissive="#f59e0b"
+          emissiveIntensity={0.22}
+          metalness={0.65}
+          roughness={0.25}
+        />
+      </mesh>
+      <mesh>
+        <planeGeometry args={[0.56, 0.74]} />
+        <meshStandardMaterial map={tex} roughness={0.26} metalness={0.08} />
+      </mesh>
+    </group>
+  );
+}
 
 const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
   series,
@@ -226,6 +265,12 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
           <planeGeometry args={[1.22, 1.44]} />
           <meshStandardMaterial map={posterTex} roughness={0.35} metalness={0.05} />
         </mesh>
+        {/* Spotlight SSR AP1 • 050 preview card on the front poster */}
+        {series.id === 'aegis-prime' && (
+          <Suspense fallback={null}>
+            <PosterSSRPreview imageUrl="/cards/aegis-prime/ssr-050.webp" />
+          </Suspense>
+        )}
         {/* Subtle acrylic glass sheen */}
         <mesh position={[0, 0, 0.032]}>
           <planeGeometry args={[1.22, 1.44]} />
@@ -315,6 +360,27 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
           <boxGeometry args={[0.96, 0.08, 0.14]} />
           <meshStandardMaterial color="#09090b" roughness={0.9} />
         </mesh>
+        {/* Teaser glow at KREK 4/5 before an SS (gold) or SSR (rainbow) card slides out */}
+        {phase === 'cranking' &&
+          krekCount >= 4 &&
+          (dispensedCard?.tier === 'ss' || dispensedCard?.tier === 'ssr') && (
+            <>
+              <mesh position={[0, 0, 0.072]}>
+                <planeGeometry args={[0.9, 0.045]} />
+                <meshBasicMaterial
+                  color={dispensedCard.tier === 'ssr' ? '#f472b6' : '#facc15'}
+                  transparent
+                  opacity={0.95}
+                />
+              </mesh>
+              <pointLight
+                position={[0, 0.02, 0.22]}
+                color={dispensedCard.tier === 'ssr' ? '#e879f9' : '#fbbf24'}
+                intensity={dispensedCard.tier === 'ssr' ? 3.2 : 2.1}
+                distance={2.2}
+              />
+            </>
+          )}
         {/* Slight red shelf lip right under the slot */}
         <mesh position={[0, -0.055, 0.04]}>
           <boxGeometry args={[1.02, 0.035, 0.12]} />
@@ -336,6 +402,11 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
         >
           <boxGeometry args={[0.66, 0.92, 0.012]} />
           <meshStandardMaterial map={cardFaceTex} roughness={0.28} metalness={0.18} />
+          {dispensedCard?.imageUrl && (
+            <Suspense fallback={null}>
+              <DispensedCardArt imageUrl={dispensedCard.imageUrl} />
+            </Suspense>
+          )}
         </mesh>
         {phase === 'ready' && !hideTooltips && (
           <Html position={[-0.3, 0.5, 1.04]} center zIndexRange={[10, 0]}>

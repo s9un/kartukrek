@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { CARD_TIER_CONFIG, type CardItem, type CardSeriesInfo } from '../data/cards';
+import {
+  CARD_TIER_CONFIG,
+  formatCardSerial,
+  getCardLore,
+  type CardItem,
+  type CardSeriesInfo,
+} from '../data/cards';
 
 export function createPosterTexture(series: CardSeriesInfo): THREE.CanvasTexture {
   const w = 512;
@@ -284,40 +290,242 @@ export function createCardFaceTexture(card: CardItem | null): THREE.CanvasTextur
       ctx.strokeRect(8, 8, w - 16, h - 16);
     } else {
       const cfg = CARD_TIER_CONFIG[card.tier];
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, card.palette[0]);
-      grad.addColorStop(0.6, card.palette[1]);
-      grad.addColorStop(1, '#09090b');
-      ctx.fillStyle = grad;
+      // Outer gradient border (rainbow prism for SSR!)
+      const outer = ctx.createLinearGradient(0, 0, w, h);
+      if (card.tier === 'ssr') {
+        outer.addColorStop(0, '#facc15');
+        outer.addColorStop(0.25, '#ef4444');
+        outer.addColorStop(0.5, '#d946ef');
+        outer.addColorStop(0.75, '#38bdf8');
+        outer.addColorStop(1, '#34d399');
+      } else {
+        outer.addColorStop(0, cfg.accentColor);
+        outer.addColorStop(1, cfg.borderColor);
+      }
+      ctx.fillStyle = outer;
       ctx.fillRect(0, 0, w, h);
 
-      ctx.strokeStyle = cfg.borderColor;
-      ctx.lineWidth = 14;
-      ctx.strokeRect(7, 7, w - 14, h - 14);
+      // Design B (Super Battle) with slanted black ribbon top-left
+      // Top-left slanted black banner: CHARACTER NAME (full width space!)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.lineTo(176, 12);
+      ctx.lineTo(190, 40);
+      ctx.lineTo(0, 40);
+      ctx.closePath();
+      ctx.fillStyle = '#09090b';
+      ctx.fill();
+      ctx.restore();
 
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(24, 24, w - 48, 38);
       ctx.fillStyle = cfg.accentColor;
-      ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+      ctx.fillRect(0, 38, 189, 3);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 13px "Fredoka", sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cfg.code, 34, 43);
+      ctx.fillText(card.name.toUpperCase(), 14, 26, 158);
 
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#fef08a';
-      ctx.fillText(`PWR ${card.power}`, w - 34, 43);
-
-      ctx.fillStyle = '#fef08a';
-      ctx.font = '800 108px sans-serif';
+      // Top-right tier badge
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(w - 58, 12, 46, 28);
+      ctx.fillStyle = cfg.codeColor;
+      ctx.font = '800 15px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(card.symbol, w / 2, h * 0.48);
+      ctx.fillText(cfg.code, w - 35, 26);
 
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(24, h - 86, w - 48, 58);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 22px "Fredoka", sans-serif';
-      ctx.fillText(card.name.slice(0, 18), w / 2, h - 57);
+      // Center artwork box
+      const grad = ctx.createLinearGradient(12, 48, w - 12, h - 52);
+      grad.addColorStop(0, card.palette[0]);
+      grad.addColorStop(0.65, card.palette[1]);
+      grad.addColorStop(1, '#111827');
+      ctx.fillStyle = grad;
+      ctx.fillRect(12, 48, w - 24, h - 100);
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(12, 48, w - 24, h - 100);
+
+      // Dummy mecha symbol
+      ctx.fillStyle = cfg.accentColor;
+      ctx.font = '800 96px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(card.symbol, w / 2, h * 0.49);
+
+      // Bottom bar: Rounded dark plate [AEGIS PRIME] left, [AP1 • 050] right
+      const bx = 12;
+      const by = h - 46;
+      const bw = w - 24;
+      const bh = 34;
+      const br = 7;
+
+      const drawRoundedRect = () => {
+        ctx.beginPath();
+        ctx.moveTo(bx + br, by);
+        ctx.lineTo(bx + bw - br, by);
+        ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + br);
+        ctx.lineTo(bx + bw, by + bh - br);
+        ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - br, by + bh);
+        ctx.lineTo(bx + br, by + bh);
+        ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - br);
+        ctx.lineTo(bx, by + br);
+        ctx.quadraticCurveTo(bx, by, bx + br, by);
+        ctx.closePath();
+      };
+
+      const plateGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+      plateGrad.addColorStop(0, '#171923');
+      plateGrad.addColorStop(1, '#050507');
+      drawRoundedRect();
+      ctx.fillStyle = plateGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Top tier accent line inside rounded plate
+      ctx.save();
+      drawRoundedRect();
+      ctx.clip();
+      ctx.fillStyle = cfg.accentColor;
+      ctx.fillRect(bx, by, bw, 3);
+      ctx.restore();
+
+      const makeRainbow = (x0: number, x1: number) => {
+        const g = ctx.createLinearGradient(x0, 0, x1, 0);
+        g.addColorStop(0, '#fde047');
+        g.addColorStop(0.32, '#fb7185');
+        g.addColorStop(0.55, '#e879f9');
+        g.addColorStop(0.78, '#38bdf8');
+        g.addColorStop(1, '#6ee7b7');
+        return g;
+      };
+
+      // Re-draw SSR badge text with rainbow gradient
+      if (card.tier === 'ssr') {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(w - 58, 12, 46, 28);
+        ctx.fillStyle = makeRainbow(w - 54, w - 16);
+        ctx.font = '800 15px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cfg.code, w - 35, 26);
+      }
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 14px "Fredoka", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AEGIS PRIME', 20, h - 29);
+
+      ctx.fillStyle = card.tier === 'ssr' ? makeRainbow(w - 102, w - 18) : cfg.accentColor;
+      ctx.font = '800 12px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`AP1 • ${String(card.number).padStart(3, '0')}`, w - 18, h - 29);
     }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createCardBackTexture(seriesName: string, card?: CardItem | null): THREE.CanvasTexture {
+  const w = 256;
+  const h = 360;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Classic retro crimson-navy Carddass back pattern
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#991b1b');
+    bg.addColorStop(0.5, '#7f1d1d');
+    bg.addColorStop(1, '#450a0a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle geometric lattice grid
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.14)';
+    ctx.lineWidth = 1.5;
+    for (let x = 0; x <= w; x += 18) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= h; y += 18) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Outer white & gold frame
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+
+    // Center diamond crest (shifted up slightly when showing lore)
+    const crestY = card ? h * 0.34 : h / 2;
+    ctx.save();
+    ctx.translate(w / 2, crestY);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-46, -46, 92, 92);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(-46, -46, 92, 92);
+    ctx.restore();
+
+    // Brand text
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 24px "Fredoka", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KARTU', w / 2, crestY - 11);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('KREK', w / 2, crestY + 13);
+
+    if (card) {
+      // Lore / flavor text panel on card back
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillRect(28, 198, w - 56, 104);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(28, 198, w - 56, 104);
+
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '800 10px monospace';
+      ctx.fillText(`${formatCardSerial(card)} • ${card.element}`, w / 2, 214);
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+      const words = getCardLore(card).split(' ');
+      const lines: string[] = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > w - 76 && line) {
+          lines.push(line);
+          line = word;
+          if (lines.length === 4) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line && lines.length < 4) lines.push(line);
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, w / 2, 235 + idx * 15);
+      });
+    }
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(seriesName.toUpperCase(), w / 2, h - 34);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

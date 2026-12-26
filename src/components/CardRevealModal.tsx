@@ -1,13 +1,20 @@
-import { RotateCw, Sparkles, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { Box, RotateCw, Share2, Sparkles, X } from 'lucide-react';
 import { CARD_TIER_CONFIG, type CardItem, type CardTier } from '../data/cards';
+import { generateSharePosterDataUrl } from '../utils/sharePoster';
 import { CardFace } from './CardFace';
 import { ConfettiBurst } from './ConfettiBurst';
+
+const Card3DModal = lazy(() =>
+  import('./Card3DModal').then((m) => ({ default: m.Card3DModal }))
+);
 
 interface CardRevealModalProps {
   card: CardItem | null;
   isNew: boolean;
   isGuest: boolean;
   hitPity: CardTier | null;
+  username?: string | null;
   onClose: () => void;
   onPlayAgain: () => void;
 }
@@ -17,9 +24,41 @@ export function CardRevealModal({
   isNew,
   isGuest,
   hitPity,
+  username,
   onClose,
   onPlayAgain,
 }: CardRevealModalProps) {
+  const [inspect3D, setInspect3D] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  const handleShare = useCallback(async () => {
+    if (!card || sharing) return;
+    setSharing(true);
+    try {
+      const dataUrl = await generateSharePosterDataUrl(card, username);
+      if (!dataUrl) return;
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], `kartukrek-${card.id}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `KartuKrek — ${card.name}`,
+          text: `Dapat ${card.name} (${card.tier.toUpperCase()}) di kartukrek.web.id!`,
+        });
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `kartukrek-${card.id}.png`;
+        a.click();
+      }
+    } catch {
+      // Ignore cancelled share
+    } finally {
+      setSharing(false);
+    }
+  }, [card, sharing, username]);
+
   if (!card) return null;
   const cfg = CARD_TIER_CONFIG[card.tier];
 
@@ -55,7 +94,27 @@ export function CardRevealModal({
         </div>
 
         <div className="mx-auto w-56">
-          <CardFace card={card} />
+          <CardFace card={card} interactive />
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => setInspect3D(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-slate-200 transition hover:bg-white/15"
+          >
+            <Box className="h-3.5 w-3.5 text-amber-300" />
+            Inspect 3D
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            disabled={sharing}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-60"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            {sharing ? 'Membuat...' : 'Share 9:16'}
+          </button>
         </div>
 
         <p className="mt-3 text-xs text-slate-300">
@@ -84,6 +143,12 @@ export function CardRevealModal({
           </button>
         </div>
       </div>
+
+      {inspect3D && (
+        <Suspense fallback={null}>
+          <Card3DModal card={card} onClose={() => setInspect3D(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

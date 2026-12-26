@@ -5,6 +5,7 @@ import {
   LogIn,
   LogOut,
   Settings,
+  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -28,6 +29,9 @@ import { getTodayWib } from './utils/timeWib';
 
 const AlbumModal = lazy(() =>
   import('./components/AlbumModal').then((m) => ({ default: m.AlbumModal }))
+);
+const LeaderboardModal = lazy(() =>
+  import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
 );
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
@@ -104,6 +108,7 @@ export function App() {
   const [freeCoins, setFreeCoins] = useState(0);
   const [paidCoins, setPaidCoins] = useState(0);
   const [ownedCounts, setOwnedCounts] = useState<Record<string, number>>({});
+  const [claimedMilestones, setClaimedMilestones] = useState<number[]>([]);
   const [pity, setPity] = useState<PityState>({
     pullsSinceRare: 0,
     pullsSinceSS: 0,
@@ -112,6 +117,7 @@ export function App() {
 
   // Modals
   const [albumOpen, setAlbumOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [usernameOpen, setUsernameOpen] = useState(false);
   const [saweriaOpen, setSaweriaOpen] = useState(false);
@@ -182,6 +188,16 @@ export function App() {
         map[r.card_id as string] = (r.quantity as number) ?? 0;
       });
       setOwnedCounts(map);
+
+      // 5. Load claimed album milestones (safe even before migration runs)
+      const { data: claims } = await supabaseKartukrek
+        .from('milestone_claims')
+        .select('target_count')
+        .eq('user_id', currentUser.id)
+        .eq('series_id', activeSeries.id);
+      if (claims) {
+        setClaimedMilestones(claims.map((r) => r.target_count as number));
+      }
     },
     [activeSeries.id, showToast]
   );
@@ -211,6 +227,7 @@ export function App() {
         setFreeCoins(0);
         setPaidCoins(0);
         setOwnedCounts({});
+        setClaimedMilestones([]);
         setPity({ pullsSinceRare: 0, pullsSinceSS: 0, pullsSinceSSR: 0 });
       }
     });
@@ -419,9 +436,28 @@ export function App() {
     [showToast, user]
   );
 
+  const handleClaimMilestone = useCallback(
+    async (target: number) => {
+      if (!user || !supabaseKartukrek) return;
+      const { data, error } = await supabaseKartukrek.rpc('claim_milestone', {
+        target_series: activeSeries.id,
+        target_count: target,
+      });
+      if (error) {
+        showToast(error.message, 'err');
+        return;
+      }
+      const res = data as { free_coins: number; reward_coins: number };
+      setClaimedMilestones((prev) => (prev.includes(target) ? prev : [...prev, target]));
+      setFreeCoins(res.free_coins);
+      showToast(`Milestone ${target} kartu diklaim! +${res.reward_coins} KKCoin Free`, 'ok');
+    },
+    [activeSeries.id, showToast, user]
+  );
+
   // Space / Enter shortcut
   useEffect(() => {
-    const anyModal = revealOpen || albumOpen || authOpen || usernameOpen || saweriaOpen;
+    const anyModal = revealOpen || albumOpen || leaderboardOpen || authOpen || usernameOpen || saweriaOpen;
     if (anyModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'Enter') {
@@ -433,14 +469,14 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [albumOpen, authOpen, handleInsertCoin, handleKnobTurn, handleTakeCard, phase, revealOpen, saweriaOpen, usernameOpen]);
+  }, [albumOpen, authOpen, handleInsertCoin, handleKnobTurn, handleTakeCard, leaderboardOpen, phase, revealOpen, saweriaOpen, usernameOpen]);
 
   const uniqueOwned = useMemo(
     () => seriesCards.filter((c) => (ownedCounts[c.id] ?? 0) > 0).length,
     [ownedCounts, seriesCards]
   );
 
-  const anyModalPaused = revealOpen || albumOpen || authOpen || usernameOpen || saweriaOpen;
+  const anyModalPaused = revealOpen || albumOpen || leaderboardOpen || authOpen || usernameOpen || saweriaOpen;
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#14090b] select-none">
@@ -500,6 +536,16 @@ export function App() {
               <span>Tamu {guestCoins}/3</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setLeaderboardOpen(true)}
+            className="flex items-center justify-center rounded-2xl border border-white/15 bg-[#1a0b0e]/90 p-2 text-amber-300 shadow-lg hover:bg-white/10"
+            title="Top Kolektor"
+            aria-label="Top Kolektor"
+          >
+            <Trophy className="h-4 w-4" />
+          </button>
 
           <button
             type="button"
@@ -631,11 +677,33 @@ export function App() {
           </div>
         )}
 
-        {/* Compact pity counter */}
-        <div className="rounded-full border border-white/10 bg-[#1a0b0e]/85 px-3 py-1 text-[10px] font-semibold text-slate-300">
-          Pity: R <span className="font-bold text-sky-300">{pity.pullsSinceRare}/10</span> • SS{' '}
-          <span className="font-bold text-amber-300">{pity.pullsSinceSS}/30</span> • SSR{' '}
-          <span className="font-bold text-fuchsia-300">{pity.pullsSinceSSR}/80</span>
+        {/* Polished transparent pity progress bars + daily login rhythm hint */}
+        <div className="flex flex-col items-center gap-1 rounded-2xl border border-white/10 bg-[#1a0b0e]/88 px-3 py-1.5 shadow-lg">
+          <div className="flex items-center gap-2.5 text-[9.5px] font-bold text-slate-300">
+            {[
+              { label: 'R', cur: pity.pullsSinceRare, max: 10, bar: 'bg-sky-400', txt: 'text-sky-300' },
+              { label: 'SS', cur: pity.pullsSinceSS, max: 30, bar: 'bg-amber-400', txt: 'text-amber-300' },
+              { label: 'SSR', cur: pity.pullsSinceSSR, max: 80, bar: 'bg-fuchsia-400', txt: 'text-fuchsia-300' },
+            ].map((item) => (
+              <div key={item.label} className="flex items-center gap-1">
+                <span className={item.txt}>{item.label}</span>
+                <div className="h-1.5 w-10 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className={`h-full rounded-full ${item.bar} transition-all duration-300`}
+                    style={{ width: `${Math.min(100, (item.cur / item.max) * 100)}%` }}
+                  />
+                </div>
+                <span className="font-mono text-[9px] text-slate-200">
+                  {item.cur}/{item.max}
+                </span>
+              </div>
+            ))}
+          </div>
+          {!user && (
+            <span className="text-[9px] font-semibold text-amber-200/85">
+              Login Google untuk +5 KKCoin Free setiap hari (reset 00:00 WIB)
+            </span>
+          )}
         </div>
       </footer>
 
@@ -645,6 +713,7 @@ export function App() {
         isNew={pendingIsNew}
         isGuest={!user}
         hitPity={pendingHitPity}
+        username={username}
         onClose={handleCloseReveal}
         onPlayAgain={handlePlayAgain}
       />
@@ -655,9 +724,20 @@ export function App() {
           open={albumOpen}
           seriesId={activeSeries.id}
           ownedCounts={ownedCounts}
+          claimedMilestones={claimedMilestones}
+          username={username}
           isGuest={!user}
           onClose={() => setAlbumOpen(false)}
           onSalvage={handleSalvageCard}
+          onClaimMilestone={handleClaimMilestone}
+        />
+        <LeaderboardModal
+          open={leaderboardOpen}
+          seriesId={activeSeries.id}
+          seriesCode={activeSeries.code}
+          totalCards={seriesCards.length}
+          currentUsername={username}
+          onClose={() => setLeaderboardOpen(false)}
         />
         <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
         <UsernameModal open={usernameOpen} onSave={handleSaveUsername} />

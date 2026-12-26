@@ -13,7 +13,7 @@ B1. Mata uang khusus KartuKrek bernama **KKCoin** (disimpan terisolasi di schema
 B2. **KKCoin Free** berwarna biru, **KKCoin Paid** berwarna kuning, selalu ditampilkan bersamaan atas-bawah (atas: Free, bawah: Paid).
 B3. User login mendapat **+5 KKCoin Free** per hari (reset 00:00 AM GMT+7) dan dapat terakumulasi tanpa batas, hanya jika user login di hari tersebut.
 B4. Perhitungan KKCoin Free dan KKCoin Paid dipisahkan. Saat bermain, sistem selalu memotong **KKCoin Free** terlebih dahulu sampai habis, baru memakai **KKCoin Paid**.
-B5. Biaya putar bersifat **dinamis per seri/mesin** (`coin_cost` di `kartukrek.series` & `coinCost` di `src/data/cards.ts`): Seri 1 (`RA1`) menggunakan **1 KKCoin / putar**, dan seri berikutnya dapat memakai **2 / 3 / 5 KKCoin / putar**.
+B5. Biaya putar bersifat **dinamis per seri/mesin** (`coin_cost` di `kartukrek.series` & `coinCost` di `src/data/cards.ts`): Seri 1 (`AP1`) menggunakan **1 KKCoin / putar**, dan seri berikutnya (`AP2`, dst.) dapat memakai **2 / 3 / 5 KKCoin / putar**.
 
 [C. TAMPILAN & MEKANIK MESIN VENDING KARTUKREK 3D]
 C1. Mesin 3D mengikuti desain klasik **KartuKrek** berwarna merah glossy dengan kaki stand logam putih/abu-abu, lubang kunci krom di atas, frame poster seri depan dengan lis emas/krim di atasnya, pelat slot koin krom di sisi kanan, slot keluar kartu horizontal di kiri bawah, knob putih bergerigi besar berpanah hitam searah jarum jam di kanan bawah, serta stiker panduan 3 langkah di bagian bawah.
@@ -25,22 +25,23 @@ C3. Poster di bagian depan mesin berubah otomatis mengikuti seri kartu yang seda
 C4. Mesin dioptimalkan agar ringan di HP low-end: **tanpa engine fisika (no Rapier WASM)**, tanpa HDRI/PMREM berat, tanpa `backdrop-blur` di mobile, mendukung 3 tingkat kualitas grafis (**Rendah**, **Normal**, **Tinggi**) dengan fallback otomatis bila WebGL context lost.
 
 [D. PROPORSI SERI 1 (50 KARTU) & PELUANG GACHA]
-D1. Seri perdana: **Retro Arcana** (id: `retro-arcana`, kode: `RA1`, total **50 kartu** placeholder acak yang mudah diganti artwork asli di kemudian hari).
-D2. Komposisi 50 kartu dan peluang gacha dasar (total = 50 kartu, 100%):
-    - **Common (`C`)** — **22 kartu** (`#029`–`#050`) — peluang **50%**
-    - **Uncommon (`U`)** — **14 kartu** (`#015`–`#028`) — peluang **30%**
-    - **Rare (`R`)** — **9 kartu** (`#006`–`#014`) — peluang **14%**
-    - **SS (`SS`)** — **4 kartu** (`#002`–`#005`) — peluang **4,8%**
-    - **SSR (`SSR`)** — **1 kartu** (`#001`) — peluang **1,2%**
+D1. Seri perdana: **Aegis Prime** (id: `aegis-prime`, kode: `AP1`, tema: **Ancient Mecha murni tanpa unsur hewan**, total **50 unit** dengan desain kartu **Super Battle (pita hitam miring kiri atas)** — kiri atas pita hitam **nama unit** (putih bersih `#f8fafc`), kanan atas badge tier `SSR/SS/R/U/C` (SSR *rainbow*), tengah artwork penuh berbingkai ganda, kiri bawah **`AEGIS PRIME`** (putih bersih), kanan bawah nomor **`AP1 • 001`** s.d. **`AP1 • 050`** sesuai warna tier / SSR *rainbow*). Penamaan file artwork fleksibel lintas seri menggunakan pola `public/cards/{seriesId}/{tierCode}-{3-digit}.webp` (misal `c-001.webp` s.d. `ssr-050.webp`, siap untuk seri 30/50/100+ kartu hingga `999`).
+D2. Komposisi 50 kartu (urutan klasik makin tinggi makin langka) dan peluang gacha dasar (total = 50 kartu, 100%):
+    - **Common (`C`)** — **22 kartu** (`#001`–`#022`) — peluang **50%**
+    - **Uncommon (`U`)** — **14 kartu** (`#023`–`#036`) — peluang **30%**
+    - **Rare (`R`)** — **9 kartu** (`#037`–`#045`) — peluang **14%**
+    - **SS (`SS`)** — **4 kartu** (`#046`–`#049`) — peluang **4,8%**
+    - **SSR (`SSR`)** — **1 kartu** (`#050`) — peluang **1,2%**
 D3. **Sistem Pity (Soft/Hard Guarantee, server-authoritative):**
     - **Pity Rare+ (`10×`):** jika 9 kali berturut-turut tidak mendapat Rare/SS/SSR, putaran ke-10 **pasti Rare+** (peluang Rare 88%, SS 10%, SSR 2%).
     - **Pity SS+ (`30×`):** jika 29 kali berturut-turut tidak mendapat SS/SSR, putaran ke-30 **pasti SS+** (peluang SS 92%, SSR 8%).
     - **Pity SSR (`80×`):** jika 79 kali berturut-turut tidak mendapat SSR, putaran ke-80 **pasti SSR (100%)**.
     - Counter pity masing-masing otomatis di-reset ke `0` saat tier tersebut (atau lebih tinggi) berhasil didapat.
-D4. Efek reveal & visual:
-    - **Common / Uncommon / Rare:** bingkai warna tier (slate / emerald / sky) + fanfare audio meningkat.
-    - **SS:** bingkai emas bercahaya + sapuan kilau foil holografik.
-    - **SSR:** bingkai diamond-gold berkilau + sapuan kilau pelangi + **ConfettiBurst** + fanfare SSR.
+D4. Efek reveal, hologram & inspect 3D:
+    - **Common / Uncommon / Rare:** frame gradien tier (slate / emerald / sky) + pantulan *glare* halus saat kartu dimiringkan.
+    - **SS:** frame emas + sapuan *gold foil* interaktif mengikuti sudut tilt/putar.
+    - **SSR:** frame pelangi prismatik + **layer hologram Laser-Prism khusus (di dalam kartu, tanpa glow luar)** + **ConfettiBurst** + fanfare SSR.
+    - **Inspect 3D 360° (`Card3DModal`):** kartu utuh depan/belakang (belakang motif merah klasik **KartuKrek**) dengan **GLSL shader hologram** yang berubah mengikuti sudut pandang kamera.
 
 [E. ALBUM KOLEKSI & TUKAR DUPLIKAT]
 E1. Semua kartu unik tersimpan di Album Koleksi (filter berdasarkan tier `Semua` / `SSR` / `SS` / `Rare` / `Uncommon` / `Common`). Kartu yang belum dimiliki tampil sebagai siluet terkunci.
@@ -57,8 +58,13 @@ F1. Harga per **1 KKCoin Paid** adalah **Rp 500** (misal Rp 1.000 = 2 KKCoin Pai
 F2. Routing prefix pesan Saweria pada webhook terpusat `sgun-core`: **`KKCoin:<username>`** → schema `kartukrek` (`kartukrek.wallets.paid_coins`).
 F3. Nominal yang tidak kelipatan Rp 500 dibulatkan ke bawah; pembelian bersifat non-refundable.
 
-[G. RENCANA PENGEMBANGAN / IDE BARU]
-- (tulis ide baru di sini...)
+[G. FITUR PEMICU KOLEKSI & GACHA IP ORIGINAL (SUDAH AKTIF)]
+1. **Teaser kilau di slot kartu** saat KREK ke-4/5 sebelum kartu **SS** (emas) atau **SSR** (magenta/pelangi) keluar.
+2. **Hadiah milestone & bar progres Album** (`10 → +2`, `25 → +5`, `40 → +10`, `50 → +20 KKCoin Free` + badge **`AP1 Master`**).
+3. **Lore / *flavor text* 1–2 kalimat** di sisi belakang kartu **Inspect 3D 360°** & caption bawah canvas.
+4. **Leaderboard kolektor (`get_leaderboard`) & Share Poster 9:16** (tag `1st Edition • AP1`, lore, & watermark `@username`).
+5. **Preview `SSR AP1 • 050`** berbingkai emas langsung di poster depan mesin vending 3D.
+6. **Pity transparan** dengan progress bar mini (`R x/10`, `SS x/30`, `SSR x/80`) & pengingat login harian (`+5 KKCoin Free • reset 00:00 WIB`).
 
 
 === REFERENSI TEKNIS (TIDAK PERLU DISALIN KE NOTEPAD) ===
@@ -66,11 +72,13 @@ F3. Nominal yang tidak kelipatan Rp 500 dibulatkan ke bawah; pembelian bersifat 
 - Stack: Vite + React + TypeScript + Three.js (`@react-three/fiber`, `@react-three/drei`) + Tailwind CSS + Supabase (`public` core + `kartukrek` schema)
 - Sengaja **tidak memakai Rapier** agar ukuran bundle jauh lebih ringan (~2,2 MB lebih hemat) dan lancar di HP low-end.
 - File utama:
-  - `src/App.tsx` — State utama mesin vending, auth/wallet/pity `sgun-core`, shortcut keyboard, HUD & action dock
-  - `src/components/KartuKrekMachineScene.tsx` — Model 3D mesin vending KartuKrek merah interaktif + CanvasErrorBoundary + 3 mode grafis
-  - `src/utils/machineTextures.ts` — Generator procedural `CanvasTexture` (poster seri, panduan 3 langkah, panah knob, label slot koin, wajah kartu 3D)
+  - `src/App.tsx` — State utama mesin vending, auth/wallet/pity/milestone `sgun-core`, leaderboard, shortcut keyboard, HUD & bar pity mini
+  - `src/components/KartuKrekMachineScene.tsx` — Model 3D mesin vending KartuKrek merah interaktif (overlay artwork WebP asli, preview `SSR AP1 • 050` di poster, teaser kilau slot KREK 4/5) + CanvasErrorBoundary + 3 mode grafis
+  - `src/utils/machineTextures.ts` — Generator procedural `CanvasTexture` (poster seri, panduan 3 langkah, panah knob, label slot koin, frame Desain B berpelat bawah rounded & teks rainbow SSR, belakang kartu ber-lore)
+  - `src/utils/sharePoster.ts` — Generator poster vertikal 9:16 (`1080×1920`) ber-tag `1st Edition • AP1` & watermark `@username`
   - `src/utils/sound.ts` — Audio engine Web Audio API + pemutar rekaman `public/audio/krek.mp3` (preload buffer nol-delay, fallback synth bila offline)
-  - `src/data/cards.ts` — Katalog 50 kartu Seri 1 (`Retro Arcana`), config tier, proporsi & roll gacha lokal/tamu (tinggal isi `imageUrl` saat artwork siap)
-  - `src/components/CardFace.tsx`, `CardRevealModal.tsx`, `AlbumModal.tsx`, `ConfettiBurst.tsx`, `AuthModal.tsx`, `UsernameModal.tsx`, `SaweriaModal.tsx`
+  - `src/data/cards.ts` — Katalog 50 kartu Seri 1 (`Aegis Prime`, `AP1`), config tier, `ALBUM_MILESTONES`, `getCardLore`, proporsi & roll gacha lokal/tamu
+  - `public/cards/aegis-prime/` — 50 artwork WebP `512×683` `q90` (`c-001.webp` s.d. `ssr-050.webp`, total `5,24 MB`)
+  - `src/components/CardFace.tsx`, `Card3DModal.tsx`, `CardRevealModal.tsx`, `AlbumModal.tsx`, `LeaderboardModal.tsx`, `ConfettiBurst.tsx`, `AuthModal.tsx`, `UsernameModal.tsx`, `SaweriaModal.tsx`
   - `src/lib/supabase.ts` — Client `supabase` (`public`) & `supabaseKartukrek` (`kartukrek`)
-  - `supabase/schema.sql` — Schema terisolasi `kartukrek` lengkap dengan RLS, anti-cheat trigger, & RPC server-authoritative
+  - `supabase/schema.sql` — Schema terisolasi `kartukrek` lengkap dengan RLS, anti-cheat trigger, milestone claims, public leaderboard, & RPC server-authoritative

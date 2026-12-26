@@ -7,7 +7,8 @@ export interface CardTierConfig {
   chancePercent: number;
   countInSeries: number;
   badgeClass: string;
-  frameClass: string;
+  codeColor: string;
+  frameGradient: string;
   borderColor: string;
   accentColor: string;
   glowColor: string;
@@ -23,7 +24,7 @@ export interface CardSeriesInfo {
   description: string;
   isActive: boolean;
   totalCards: number;
-  coinCost: number; // 1 KKCoin for Series 1; future series can use 2/3/5 KKCoin
+  coinCost: number; // 1 KKCoin for AP1; future series (AP2, etc.) can use 2/3/5 KKCoin
   posterAccent: string;
   posterBg: [string, string];
 }
@@ -31,14 +32,14 @@ export interface CardSeriesInfo {
 export interface CardItem {
   id: string;
   seriesId: string;
-  number: number; // 1..50 (1 = SSR, 50 = Common)
+  number: number; // 1..50 (1..22 = C, 23..36 = U, 37..45 = R, 46..49 = SS, 50 = SSR)
   name: string;
   tier: CardTier;
   element: string;
   power: number;
   palette: [string, string, string];
   symbol: string;
-  imageUrl?: string; // Drop in real artwork URL later (e.g. /cards/retro-arcana/001.webp)
+  imageUrl?: string; // Drop in real artwork URL later (e.g. /cards/aegis-prime/001.webp)
 }
 
 export const TIER_ORDER: CardTier[] = ['ssr', 'ss', 'rare', 'uncommon', 'common'];
@@ -51,11 +52,12 @@ export const CARD_TIER_CONFIG: Record<CardTier, CardTierConfig> = {
     chancePercent: 50,
     countInSeries: 22,
     badgeClass: 'bg-slate-600/30 text-slate-200 border-slate-400/40',
-    frameClass: 'border-2 border-slate-400/70 bg-gradient-to-br from-slate-800 to-slate-900',
+    codeColor: '#cbd5e1',
+    frameGradient: 'linear-gradient(180deg, #94a3b8 0%, #64748b 50%, #475569 100%)',
     borderColor: '#94a3b8',
-    accentColor: '#cbd5e1',
+    accentColor: '#e2e8f0',
     glowColor: 'rgba(148, 163, 184, 0.35)',
-    salvageCoins: 0, // 4 duplikat Common ditukar di tombol tukar batch
+    salvageCoins: 0, // 4 duplikat Common ditukar batch
     points: 10,
   },
   uncommon: {
@@ -65,9 +67,10 @@ export const CARD_TIER_CONFIG: Record<CardTier, CardTierConfig> = {
     chancePercent: 30,
     countInSeries: 14,
     badgeClass: 'bg-emerald-600/30 text-emerald-200 border-emerald-400/50',
-    frameClass: 'border-2 border-emerald-400/80 bg-gradient-to-br from-emerald-950 to-slate-900',
+    codeColor: '#6ee7b7',
+    frameGradient: 'linear-gradient(180deg, #34d399 0%, #059669 50%, #065f46 100%)',
     borderColor: '#34d399',
-    accentColor: '#6ee7b7',
+    accentColor: '#a7f3d0',
     glowColor: 'rgba(52, 211, 153, 0.45)',
     salvageCoins: 1,
     points: 25,
@@ -79,9 +82,10 @@ export const CARD_TIER_CONFIG: Record<CardTier, CardTierConfig> = {
     chancePercent: 14,
     countInSeries: 9,
     badgeClass: 'bg-sky-600/30 text-sky-200 border-sky-400/60',
-    frameClass: 'border-2 border-sky-400 bg-gradient-to-br from-sky-950 via-slate-900 to-indigo-950',
+    codeColor: '#7dd3fc',
+    frameGradient: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 50%, #1e3a8a 100%)',
     borderColor: '#38bdf8',
-    accentColor: '#7dd3fc',
+    accentColor: '#bae6fd',
     glowColor: 'rgba(56, 189, 248, 0.55)',
     salvageCoins: 2,
     points: 60,
@@ -93,8 +97,8 @@ export const CARD_TIER_CONFIG: Record<CardTier, CardTierConfig> = {
     chancePercent: 4.8,
     countInSeries: 4,
     badgeClass: 'bg-amber-500/30 text-amber-100 border-amber-300/80',
-    frameClass:
-      'border-2 border-amber-300 bg-gradient-to-br from-amber-900/90 via-stone-950 to-yellow-700/70 shadow-[0_0_24px_rgba(251,191,36,0.45)]',
+    codeColor: '#fde047',
+    frameGradient: 'linear-gradient(180deg, #fef08a 0%, #f59e0b 45%, #b45309 100%)',
     borderColor: '#fbbf24',
     accentColor: '#fef08a',
     glowColor: 'rgba(251, 191, 36, 0.72)',
@@ -108,8 +112,10 @@ export const CARD_TIER_CONFIG: Record<CardTier, CardTierConfig> = {
     chancePercent: 1.2,
     countInSeries: 1,
     badgeClass: 'bg-fuchsia-500/30 text-fuchsia-100 border-cyan-300/90',
-    frameClass:
-      'border-2 border-cyan-200 bg-gradient-to-br from-cyan-950 via-fuchsia-950 to-amber-950 shadow-[0_0_32px_rgba(232,121,249,0.7)] ring-2 ring-yellow-200/60',
+    codeColor: '#fef08a',
+    // Classic rainbow prism border inspired by File No.000
+    frameGradient:
+      'linear-gradient(135deg, #facc15 0%, #f97316 18%, #ef4444 34%, #d946ef 52%, #38bdf8 72%, #34d399 88%, #facc15 100%)',
     borderColor: '#67e8f9',
     accentColor: '#fde047',
     glowColor: 'rgba(232, 121, 249, 0.85)',
@@ -120,105 +126,191 @@ export const CARD_TIER_CONFIG: Record<CardTier, CardTierConfig> = {
 
 export const SERIES_LIST: CardSeriesInfo[] = [
   {
-    id: 'retro-arcana',
-    code: 'RA1',
-    name: 'Retro Arcana',
-    subtitle: 'PART 1 • 50 KARTU',
-    description: 'Seri perdana 50 kartu placeholder acak (22 C, 14 U, 9 R, 4 SS, 1 SSR).',
+    id: 'aegis-prime',
+    code: 'AP1',
+    name: 'Aegis Prime',
+    subtitle: 'PART 1 • 50 UNIT',
+    description: 'Seri perdana 50 unit mecha kuno peninggalan era Aegis (22 C, 14 U, 9 R, 4 SS, 1 SSR).',
     isActive: true,
     totalCards: 50,
     coinCost: 1,
-    posterAccent: '#facc15',
-    posterBg: ['#1e1b4b', '#be123c'],
+    posterAccent: '#fde047',
+    posterBg: ['#0f172a', '#991b1b'],
   },
 ];
 
-// Deterministic random placeholder cards (50 cards: 1 SSR, 4 SS, 9 R, 14 U, 22 C)
-const ELEMENTS = ['API', 'AIR', 'PETIR', 'ANGIN', 'TANAH', 'CAHAYA', 'BAYANGAN', 'BINTANG'];
-const SYMBOLS = ['★', '◆', '▲', '●', '✦', '❖', '⬟', '✹', '◈', '☾'];
-const PALETTES: [string, string, string][] = [
-  ['#ef4444', '#7f1d1d', '#fde047'],
-  ['#3b82f6', '#1e3a8a', '#7dd3fc'],
-  ['#10b981', '#064e3b', '#a7f3d0'],
-  ['#f59e0b', '#78350f', '#fef08a'],
-  ['#a855f7', '#581c87', '#f0abfc'],
-  ['#ec4899', '#831843', '#fbcfe8'],
-  ['#06b6d4', '#164e63', '#cffafe'],
-  ['#6366f1', '#312e81', '#c7d2fe'],
+// 50 curated PURE Ancient Mecha units for Aegis Prime (AP1) — strictly zero animals
+// Classic order: #001-#022 (C), #023-#036 (U), #037-#045 (R), #046-#049 (SS), #050 (SSR)
+const AEGIS_PRIME_ROSTER: readonly [string, string, number][] = [
+  // Common (22): #001 - #022
+  ['Proto Frame 00', 'TERRA', 760],
+  ['Core Seed Pod', 'AETHER', 800],
+  ['Relay Tower Unit', 'AERO', 840],
+  ['Chrono Key Bot', 'TERRA', 880],
+  ['Spark Coil Sentry', 'STORM', 920],
+  ['Steam Buoy Rig', 'AQUA', 960],
+  ['Solar Prism Drone', 'SOLAR', 1020],
+  ['Masonry Lifter', 'TERRA', 1080],
+  ['Echo Dish Unit', 'VOID', 1140],
+  ['Ember Torch Bot', 'PYRO', 1200],
+  ['Wire Spool Droid', 'AERO', 1260],
+  ['Boiler Tread Mk-I', 'AQUA', 1320],
+  ['Lantern Guard 02', 'TERRA', 1380],
+  ['Silt Dredge Rig', 'AQUA', 1440],
+  ['Signal Flare Pod', 'PYRO', 1500],
+  ['Halo Lamp Frame', 'SOLAR', 1560],
+  ['Arc Probe Micro', 'STORM', 1620],
+  ['Auger Miner 03', 'TERRA', 1680],
+  ['Piston Jumper', 'AQUA', 1740],
+  ['Buckler Sentry', 'TERRA', 1800],
+  ['Courier Strider', 'TERRA', 1860],
+  ['Relic Saucer 01', 'AERO', 1920],
+  // Uncommon (14): #023 - #036
+  ['Terracotta Bulwark', 'TERRA', 2340],
+  ['Rotor Interceptor', 'STORM', 2460],
+  ['Onyx Loader Rig', 'VOID', 2580],
+  ['Steel Striker V2', 'AERO', 2700],
+  ['Furnace Rammer', 'PYRO', 2820],
+  ['Rust Glider Frame', 'AERO', 2940],
+  ['Tide Bastion Mech', 'AQUA', 3060],
+  ['Slate Phalanx', 'TERRA', 3180],
+  ['Arc Lancer Pod', 'STORM', 3300],
+  ['Flint Juggernaut', 'TERRA', 3420],
+  ['Harbor Breaker', 'AQUA', 3540],
+  ['Gale Scout Mk-III', 'AERO', 3660],
+  ['Moss Strider V2', 'TERRA', 3780],
+  ['Copper Vanguard', 'PYRO', 3900],
+  // Rare (9): #037 - #045
+  ['Quartz Oracle', 'AETHER', 4800],
+  ['Bronze Atlas Rig', 'TERRA', 4960],
+  ['Volt Duelist Relic', 'STORM', 5120],
+  ['Iron Sky Paladin', 'AERO', 5300],
+  ['Crimson Lancer', 'PYRO', 5520],
+  ['Cobalt Leviathan', 'AQUA', 5740],
+  ['Jade Monolith', 'TERRA', 5960],
+  ['Amber Valkyrie', 'AERO', 6180],
+  ['Basalt Sentinel', 'TERRA', 6400],
+  // SS (4): #046 - #049
+  ['Valiant Core Prime', 'STORM', 8050],
+  ['Obsidian Colossus', 'VOID', 8300],
+  ['Seraphim Relic', 'SOLAR', 8550],
+  ['Chrono Titan Mk-I', 'AETHER', 8800],
+  // SSR (1): #050
+  ['Aegis Zero Sovereign', 'SOLAR', 9900],
 ];
 
-const ADJECTIVES = [
-  'Ksatria', 'Naga', 'Penyihir', 'Golem', 'Burung', 'Kucing', 'Serigala', 'Pendekar', 'Robot', 'Roh',
-];
-const NOUNS = [
-  'Bara', 'Gelombang', 'Awan', 'Kilat', 'Rimba', 'Surya', 'Bulan', 'Kristal', 'Gema', 'Baja',
-];
+const ELEMENT_PALETTES: Record<string, [string, string, string]> = {
+  SOLAR: ['#f59e0b', '#78350f', '#fef08a'],
+  AETHER: ['#06b6d4', '#1e1b4b', '#cffafe'],
+  VOID: ['#7c3aed', '#1e1b4b', '#e9d5ff'],
+  STORM: ['#3b82f6', '#1e3a8a', '#bae6fd'],
+  TERRA: ['#78716c', '#292524', '#fde68a'],
+  AERO: ['#10b981', '#064e3b', '#a7f3d0'],
+  AQUA: ['#0ea5e9', '#0c4a6e', '#bae6fd'],
+  PYRO: ['#ef4444', '#7f1d1d', '#fde047'],
+};
 
-function buildRetroArcanaCards(): CardItem[] {
-  const items: CardItem[] = [];
-  for (let num = 1; num <= 50; num += 1) {
+const ELEMENT_SYMBOLS: Record<string, string> = {
+  SOLAR: '☀',
+  AETHER: '◈',
+  VOID: '✦',
+  STORM: '⚡',
+  TERRA: '⬟',
+  AERO: '▲',
+  AQUA: '◆',
+  PYRO: '✹',
+};
+
+function buildAegisPrimeCards(): CardItem[] {
+  return AEGIS_PRIME_ROSTER.map(([name, element, power], idx) => {
+    const num = idx + 1;
     let tier: CardTier;
-    let powerBase: number;
-    if (num === 1) {
-      tier = 'ssr';
-      powerBase = 9900;
-    } else if (num <= 5) {
-      tier = 'ss';
-      powerBase = 7600 + (6 - num) * 320;
-    } else if (num <= 14) {
-      tier = 'rare';
-      powerBase = 4800 + (15 - num) * 210;
-    } else if (num <= 28) {
-      tier = 'uncommon';
-      powerBase = 2400 + (29 - num) * 120;
-    } else {
-      tier = 'common';
-      powerBase = 800 + (51 - num) * 55;
-    }
+    if (num <= 22) tier = 'common';
+    else if (num <= 36) tier = 'uncommon';
+    else if (num <= 45) tier = 'rare';
+    else if (num <= 49) tier = 'ss';
+    else tier = 'ssr';
 
     const padded = String(num).padStart(3, '0');
-    const adj = ADJECTIVES[(num * 7) % ADJECTIVES.length];
-    const noun = NOUNS[(num * 11 + 3) % NOUNS.length];
-    const element = ELEMENTS[(num * 5) % ELEMENTS.length];
-    const symbol = SYMBOLS[(num * 3) % SYMBOLS.length];
-    const palette =
-      tier === 'ssr'
-        ? (['#06b6d4', '#4c1d95', '#fde047'] as [string, string, string])
-        : tier === 'ss'
-          ? (['#f59e0b', '#78350f', '#fef08a'] as [string, string, string])
-          : PALETTES[num % PALETTES.length];
-
-    items.push({
-      id: `ra1-${padded}`,
-      seriesId: 'retro-arcana',
+    return {
+      id: `ap1-${padded}`,
+      seriesId: 'aegis-prime',
       number: num,
-      name:
-        tier === 'ssr'
-          ? 'Raja Arcana Emas'
-          : tier === 'ss'
-            ? `${adj} Agung ${noun}`
-            : `${adj} ${noun} #${padded}`,
+      name,
       tier,
       element,
-      power: powerBase,
-      palette,
-      symbol,
-    });
-  }
-  return items;
+      power,
+      palette: ELEMENT_PALETTES[element] ?? ['#64748b', '#1e293b', '#e2e8f0'],
+      symbol: ELEMENT_SYMBOLS[element] ?? '◆',
+      imageUrl: `/cards/aegis-prime/${CARD_TIER_CONFIG[tier].code.toLowerCase()}-${padded}.webp`,
+    };
+  });
 }
 
-export const RETRO_ARCANA_CARDS: CardItem[] = buildRetroArcanaCards();
+export const AEGIS_PRIME_CARDS: CardItem[] = buildAegisPrimeCards();
 
 export function getCardsBySeries(seriesId: string): CardItem[] {
-  if (seriesId === 'retro-arcana') return RETRO_ARCANA_CARDS;
+  if (seriesId === 'aegis-prime') return AEGIS_PRIME_CARDS;
   return [];
 }
 
-export function formatCardCode(card: CardItem): string {
+// Top-left serial format: "AP1 • 001"
+export function formatCardSerial(card: CardItem): string {
   const series = SERIES_LIST.find((s) => s.id === card.seriesId);
-  const code = series?.code ?? 'CRD';
-  return `${CARD_TIER_CONFIG[card.tier].code} • ${code}-${String(card.number).padStart(3, '0')}/050`;
+  const code = series?.code ?? 'AP1';
+  return `${code} • ${String(card.number).padStart(3, '0')}`;
+}
+
+export interface AlbumMilestone {
+  target: number;
+  rewardCoins: number;
+  label: string;
+  badge?: string;
+}
+
+export const ALBUM_MILESTONES: AlbumMilestone[] = [
+  { target: 10, rewardCoins: 2, label: '10 Kartu' },
+  { target: 25, rewardCoins: 5, label: '25 Kartu' },
+  { target: 40, rewardCoins: 10, label: '40 Kartu' },
+  { target: 50, rewardCoins: 20, label: '50 Kartu', badge: 'AP1 Master' },
+];
+
+const SPECIAL_LORE: Record<string, string> = {
+  'ap1-037': 'Menyimpan gema peramal era pertama dalam prisma kuarsa yang tak pernah retak oleh waktu.',
+  'ap1-038': 'Dirancang memikul reruntuhan menara langit dengan rangka perunggu berlapis rune kuno.',
+  'ap1-039': 'Duelist cepat peninggalan arena badai yang mengunci lawan dengan bilah petir bertekanan tinggi.',
+  'ap1-040': 'Ksatria udara besi yang dahulu menjaga gerbang awan tanpa pernah turun ke daratan.',
+  'ap1-041': 'Tombak merah menyalanya menembus kabut perang sejak awal kebangkitan era Aegis.',
+  'ap1-042': 'Benteng bawah laut berkulit kobalt yang masih berpatroli di palung reruntuhan kuno.',
+  'ap1-043': 'Pilar giok hidup yang menyerap getaran bumi sebelum bencana besar melanda peradaban lama.',
+  'ap1-044': 'Unit pengintai bersayap ambar yang meninggalkan jejak cahaya hangat di langit senja.',
+  'ap1-045': 'Penjaga gerbang basalt dengan inti panas purba yang terus berdetak ribuan tahun.',
+  'ap1-046': 'Inti penggerak generasi pertama yang memancarkan badai energi saat seluruh segelnya terbuka.',
+  'ap1-047': 'Raksasa obsidian tanpa suara yang mampu menelan cahaya dari medan pertempuran kuno.',
+  'ap1-048': 'Relik bersayap surya yang dahulu turun hanya ketika menara pusat memanggil bantuan terakhir.',
+  'ap1-049': 'Titan penjaga alur waktu yang detak roda giginya konon dapat memperlambat sejarah.',
+  'ap1-050': 'Penguasa tertinggi era Aegis. Hanya satu unit purba ini yang pernah terbangun di atas awan.',
+};
+
+const ELEMENT_LORE_DESC: Record<string, string> = {
+  SOLAR: 'energi cahaya surya kuno',
+  AETHER: 'resonansi kristal aether murni',
+  VOID: 'gelombang ruang hampa misterius',
+  STORM: 'muatan petir bertekanan tinggi',
+  TERRA: 'struktur batu & besi purba',
+  AERO: 'aliran angin dataran tinggi',
+  AQUA: 'tekanan uap & arus laut dalam',
+  PYRO: 'bara tungku era pertama',
+};
+
+export function getCardLore(card: CardItem): string {
+  const special = SPECIAL_LORE[card.id];
+  if (special) return special;
+  const elemDesc = ELEMENT_LORE_DESC[card.element] ?? 'sumber energi kuno';
+  if (card.tier === 'uncommon') {
+    return `${card.name} adalah unit garis depan era Aegis yang digerakkan oleh ${elemDesc}.`;
+  }
+  return `Automata klasik ${card.name} peninggalan peradaban lama yang beroperasi dengan ${elemDesc}.`;
 }
 
 // Local / Guest gacha roll with identical Soft/Hard Pity rules as Supabase RPC
