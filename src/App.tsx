@@ -139,15 +139,19 @@ export function App() {
       if (!supabase || !supabaseKartukrek) return;
 
       // 1. Ensure shared sgun-core profile exists & check permanent username
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('id, username')
         .eq('id', currentUser.id)
         .maybeSingle();
 
-      const uname = (profile?.username as string | null) ?? null;
-      setUsername(uname);
-      if (!uname) setUsernameOpen(true);
+      if (profileError) {
+        showToast('Server sedang memuat ulang skema, coba refresh sebentar lagi.', 'err');
+      } else {
+        const uname = (profile?.username as string | null) ?? null;
+        setUsername(uname);
+        if (!uname) setUsernameOpen(true);
+      }
 
       // 2. Claim daily +5 Koin Free (GMT+7 reset, accumulates on login)
       const { data: claimData } = await supabaseKartukrek.rpc('claim_daily_coins');
