@@ -118,7 +118,7 @@ export function createPosterTexture(series: CardSeriesInfo): THREE.CanvasTexture
   return tex;
 }
 
-export function createInstructionTexture(): THREE.CanvasTexture {
+export function createInstructionTexture(coinCost = 1): THREE.CanvasTexture {
   const w = 768;
   const h = 280;
   const canvas = document.createElement('canvas');
@@ -142,7 +142,7 @@ export function createInstructionTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('1 KOIN • 5× KREK', w - 26, 30);
+    ctx.fillText(`${coinCost} KKCOIN • 5× KREK`, w - 26, 30);
 
     // Three white step boxes
     const steps: [string, string, string][] = [

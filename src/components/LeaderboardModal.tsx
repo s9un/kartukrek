@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Award, Crown, Trophy, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Award, Crown, Share2, Trophy, X } from 'lucide-react';
 import { supabaseKartukrek } from '../lib/supabase';
+import { generateLeaderboardPosterDataUrl } from '../utils/sharePoster';
 
 interface LeaderboardRow {
   username: string;
@@ -15,6 +16,7 @@ interface LeaderboardModalProps {
   seriesCode: string;
   totalCards: number;
   currentUsername: string | null;
+  onShareComplete?: () => void;
   onClose: () => void;
 }
 
@@ -24,11 +26,49 @@ export function LeaderboardModal({
   seriesCode,
   totalCards,
   currentUsername,
+  onShareComplete,
   onClose,
 }: LeaderboardModalProps) {
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleShare = useCallback(async () => {
+    if (sharing || rows.length === 0) return;
+    setSharing(true);
+    try {
+      const dataUrl = await generateLeaderboardPosterDataUrl(
+        rows,
+        seriesCode,
+        totalCards,
+        currentUsername
+      );
+      if (!dataUrl) return;
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], `kartukrek-leaderboard-${seriesCode.toLowerCase()}.png`, {
+        type: 'image/png',
+      });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Top Kolektor KartuKrek ${seriesCode}`,
+          text: `Cek peringkat kolektor KartuKrek ${seriesCode} di kartukrek.web.id!`,
+        });
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `kartukrek-leaderboard-${seriesCode.toLowerCase()}.png`;
+        a.click();
+      }
+      onShareComplete?.();
+    } catch {
+      // Ignore cancelled share
+    } finally {
+      setSharing(false);
+    }
+  }, [currentUsername, onShareComplete, rows, seriesCode, sharing, totalCards]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,14 +112,27 @@ export function LeaderboardModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Leaderboard"
-            className="rounded-full bg-white/10 p-1.5 text-slate-300 hover:bg-white/20"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {rows.length > 0 && (
+              <button
+                type="button"
+                disabled={sharing}
+                onClick={handleShare}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-60"
+              >
+                <Share2 className="h-3 w-3" />
+                {sharing ? '...' : 'Share'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup Leaderboard"
+              className="rounded-full bg-white/10 p-1.5 text-slate-300 hover:bg-white/20"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 sm:p-4">

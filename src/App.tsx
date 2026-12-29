@@ -18,6 +18,7 @@ import { MenuDrawer } from './components/MenuDrawer';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import {
   getCardsBySeries,
+  getPlayableSeries,
   rollCardLocal,
   SERIES_LIST,
   type CardItem,
@@ -40,6 +41,9 @@ const AlbumModal = lazy(() =>
 );
 const MissionsModal = lazy(() =>
   import('./components/MissionsModal').then((m) => ({ default: m.MissionsModal }))
+);
+const SeriesPickerModal = lazy(() =>
+  import('./components/SeriesPickerModal').then((m) => ({ default: m.SeriesPickerModal }))
 );
 const LeaderboardModal = lazy(() =>
   import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
@@ -96,7 +100,13 @@ function saveGuestCoins(coins: number) {
 }
 
 export function App() {
-  const activeSeries = SERIES_LIST[0];
+  const [activeSeriesId, setActiveSeriesId] = useState<string>(
+    () => getPlayableSeries()[0]?.id ?? SERIES_LIST[0].id
+  );
+  const activeSeries = useMemo(
+    () => SERIES_LIST.find((s) => s.id === activeSeriesId) ?? SERIES_LIST[0],
+    [activeSeriesId]
+  );
   const seriesCards = useMemo(() => getCardsBySeries(activeSeries.id), [activeSeries.id]);
 
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(getDefaultQuality);
@@ -145,6 +155,7 @@ export function App() {
   // Modals
   const [albumOpen, setAlbumOpen] = useState(false);
   const [missionsOpen, setMissionsOpen] = useState(false);
+  const [seriesPickerOpen, setSeriesPickerOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [usernameOpen, setUsernameOpen] = useState(false);
@@ -371,6 +382,8 @@ export function App() {
       pulls_since_rare: number;
       pulls_since_ss: number;
       pulls_since_ssr: number;
+      streak_bonus_coins?: number;
+      retention?: Record<string, unknown>;
     };
 
     const matched = seriesCards.find((c) => c.id === res.card_id) ?? seriesCards[seriesCards.length - 1];
@@ -389,30 +402,26 @@ export function App() {
     setOwnedCounts((prev) => ({ ...prev, [matched.id]: res.quantity }));
     trackEvent('pull_card', { series: activeSeries.id, tier: res.tier, is_new: res.is_new });
 
-    // Record play retention (non-blocking; safe even before SQL migration)
-    supabaseKartukrek
-      .rpc('record_play_retention', { p_tier: res.tier })
-      .then(({ data: retRes }) => {
-        if (!retRes) return;
-        const r = retRes as Record<string, unknown>;
-        setRetention({
-          streakDays: Number(r.streak_days ?? 0),
-          playedToday: Boolean(r.played_today),
-          dailyPlays: Number(r.daily_plays ?? 0),
-          dailyUncommonHits: Number(r.daily_uncommon_hits ?? 0),
-          dailyShares: Number(r.daily_shares ?? 0),
-          dailyClaimedPlays: Boolean(r.daily_claimed_plays),
-          dailyClaimedUncommon: Boolean(r.daily_claimed_uncommon),
-          dailyClaimedShare: Boolean(r.daily_claimed_share),
-          weeklyPulls: Number(r.weekly_pulls ?? 0),
-          weeklyRewardClaimed: Boolean(r.weekly_reward_claimed),
-        });
-        if (typeof r.free_coins === 'number') setFreeCoins(r.free_coins);
-        const bonus = Number(r.streak_bonus_coins ?? 0);
-        if (bonus > 0) {
-          showToast(`Bonus Play Streak! +${bonus} KKCoin Free`, 'ok');
-        }
+    // Retention & Play Streak are now updated atomically inside pull_card() server RPC
+    if (res.retention) {
+      const r = res.retention;
+      setRetention({
+        streakDays: Number(r.streak_days ?? 0),
+        playedToday: Boolean(r.played_today),
+        dailyPlays: Number(r.daily_plays ?? 0),
+        dailyUncommonHits: Number(r.daily_uncommon_hits ?? 0),
+        dailyShares: Number(r.daily_shares ?? 0),
+        dailyClaimedPlays: Boolean(r.daily_claimed_plays),
+        dailyClaimedUncommon: Boolean(r.daily_claimed_uncommon),
+        dailyClaimedShare: Boolean(r.daily_claimed_share),
+        weeklyPulls: Number(r.weekly_pulls ?? 0),
+        weeklyRewardClaimed: Boolean(r.weekly_reward_claimed),
       });
+    }
+    const bonus = Number(res.streak_bonus_coins ?? 0);
+    if (bonus > 0) {
+      showToast(`Bonus Play Streak! +${bonus} KKCoin Free`, 'ok');
+    }
 
     soundEngine.preloadKrek();
     soundEngine.playCoinInsert();
@@ -593,12 +602,26 @@ export function App() {
     (retention.dailyShares >= MISSION_CONFIG.dailyShareTarget && !retention.dailyClaimedShare) ||
     (retention.weeklyPulls >= MISSION_CONFIG.weeklyPullTarget && !retention.weeklyRewardClaimed);
 
+  const handleSelectSeries = useCallback(
+    (seriesId: string) => {
+      setSeriesPickerOpen(false);
+      if (seriesId === activeSeriesId) return;
+      setActiveSeriesId(seriesId);
+      setPhase('idle');
+      setKrekCount(0);
+      setPendingCard(null);
+      trackEvent('switch_series', { series: seriesId });
+    },
+    [activeSeriesId]
+  );
+
   // Space / Enter shortcut
   useEffect(() => {
     const anyModal =
       revealOpen ||
       albumOpen ||
       missionsOpen ||
+      seriesPickerOpen ||
       leaderboardOpen ||
       authOpen ||
       usernameOpen ||
@@ -615,7 +638,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [albumOpen, authOpen, handleInsertCoin, handleKnobTurn, handleTakeCard, leaderboardOpen, menuOpen, missionsOpen, phase, revealOpen, saweriaOpen, usernameOpen]);
+  }, [albumOpen, authOpen, handleInsertCoin, handleKnobTurn, handleTakeCard, leaderboardOpen, menuOpen, missionsOpen, phase, revealOpen, saweriaOpen, seriesPickerOpen, usernameOpen]);
 
   const uniqueOwned = useMemo(
     () => seriesCards.filter((c) => (ownedCounts[c.id] ?? 0) > 0).length,
@@ -626,6 +649,7 @@ export function App() {
     revealOpen ||
     albumOpen ||
     missionsOpen ||
+    seriesPickerOpen ||
     leaderboardOpen ||
     authOpen ||
     usernameOpen ||
@@ -840,6 +864,7 @@ export function App() {
         onLogout={() => supabase?.auth.signOut()}
         onOpenAuth={() => setAuthOpen(true)}
         onOpenMissions={() => setMissionsOpen(true)}
+        onOpenSeriesPicker={() => setSeriesPickerOpen(true)}
         onOpenTopUp={() => {
           trackEvent('open_saweria');
           setSaweriaOpen(true);
@@ -888,12 +913,31 @@ export function App() {
           onClaimWeekly={handleClaimWeeklyMission}
           onClose={() => setMissionsOpen(false)}
         />
+        <SeriesPickerModal
+          open={seriesPickerOpen}
+          activeSeriesId={activeSeries.id}
+          ownedCounts={ownedCounts}
+          onSelect={handleSelectSeries}
+          onClose={() => setSeriesPickerOpen(false)}
+        />
         <LeaderboardModal
           open={leaderboardOpen}
           seriesId={activeSeries.id}
           seriesCode={activeSeries.code}
           totalCards={seriesCards.length}
           currentUsername={username}
+          onShareComplete={() => {
+            trackEvent('share_poster', { source: 'leaderboard', series: activeSeries.id });
+            if (!user || !supabaseKartukrek) return;
+            supabaseKartukrek.rpc('record_share_event').then(({ data }) => {
+              if (data && typeof (data as Record<string, unknown>).daily_shares === 'number') {
+                setRetention((prev) => ({
+                  ...prev,
+                  dailyShares: Number((data as Record<string, unknown>).daily_shares),
+                }));
+              }
+            });
+          }}
           onClose={() => setLeaderboardOpen(false)}
         />
         <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />

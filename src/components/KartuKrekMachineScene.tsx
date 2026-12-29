@@ -109,7 +109,7 @@ const KartuKrekMachineModel = memo(function KartuKrekMachineModel({
   const dragAccumRef = useRef(0);
 
   const posterTex = useMemo(() => createPosterTexture(series), [series]);
-  const instructionTex = useMemo(() => createInstructionTexture(), []);
+  const instructionTex = useMemo(() => createInstructionTexture(series.coinCost), [series.coinCost]);
   const knobArrowTex = useMemo(() => createKnobArrowTexture(), []);
   const coinLabelTex = useMemo(() => createCoinPlateLabelTexture(series.coinCost), [series.coinCost]);
   const cardFaceTex = useMemo(() => createCardFaceTexture(dispensedCard), [dispensedCard]);

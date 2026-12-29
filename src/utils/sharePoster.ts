@@ -274,3 +274,102 @@ export async function generateSharePosterDataUrl(
 
   return canvas.toDataURL('image/png');
 }
+
+export interface LeaderboardPosterEntry {
+  username: string;
+  unique_cards: number;
+  total_pulls: number;
+  ssr_count: number;
+}
+
+export async function generateLeaderboardPosterDataUrl(
+  rows: LeaderboardPosterEntry[],
+  seriesCode: string,
+  totalCards: number,
+  currentUsername?: string | null
+): Promise<string> {
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#2a0b12');
+  bg.addColorStop(0.5, '#14080b');
+  bg.addColorStop(1, '#050305');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fde047';
+  ctx.font = '800 58px "Fredoka", system-ui, sans-serif';
+  ctx.fillText('KARTUKREK', W / 2, 130);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 44px system-ui, sans-serif';
+  ctx.fillText(`TOP KOLEKTOR ${seriesCode}`, W / 2, 215);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 26px system-ui, sans-serif';
+  ctx.fillText(`Berdasarkan koleksi unik (maks ${totalCards} kartu)`, W / 2, 270);
+
+  const top = rows.slice(0, 10);
+  const startY = 340;
+  const rowH = 124;
+
+  top.forEach((row, idx) => {
+    const rank = idx + 1;
+    const y = startY + idx * rowH;
+    const isMe = Boolean(currentUsername && row.username === currentUsername);
+
+    roundRectPath(ctx, 72, y, W - 144, 106, 22);
+    ctx.fillStyle = isMe ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+    ctx.fill();
+    ctx.strokeStyle = isMe ? '#fbbf24' : 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = isMe ? 3 : 2;
+    ctx.stroke();
+
+    // Rank badge
+    roundRectPath(ctx, 96, y + 20, 66, 66, 16);
+    ctx.fillStyle =
+      rank === 1 ? '#fbbf24' : rank === 2 ? '#cbd5e1' : rank === 3 ? '#b45309' : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.fillStyle = rank <= 2 ? '#0f172a' : '#f8fafc';
+    ctx.font = '900 32px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`#${rank}`, 129, y + 54);
+
+    // Username & meta
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 32px system-ui, sans-serif';
+    ctx.fillText(`@${row.username}`, 188, y + 40, 560);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 22px system-ui, sans-serif';
+    ctx.fillText(`${row.total_pulls}× putar • SSR: ${row.ssr_count}`, 188, y + 76);
+
+    // Unique card score
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 36px ui-monospace, monospace';
+    ctx.fillText(`${row.unique_cards}/${totalCards}`, W - 104, y + 54);
+  });
+
+  // Watermark footer
+  ctx.textAlign = 'center';
+  if (currentUsername) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 32px system-ui, sans-serif';
+    ctx.fillText(`@${currentUsername}`, W / 2, 1745);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.font = '600 26px system-ui, sans-serif';
+  ctx.fillText('kartukrek.web.id', W / 2, 1805);
+
+  return canvas.toDataURL('image/png');
+}

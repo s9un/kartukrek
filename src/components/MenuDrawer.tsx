@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Coins,
   Download,
+  Layers,
   LogIn,
   LogOut,
   Trophy,
@@ -28,6 +29,7 @@ interface MenuDrawerProps {
   onLogout: () => void;
   onOpenAuth: () => void;
   onOpenMissions: () => void;
+  onOpenSeriesPicker: () => void;
   onOpenTopUp: () => void;
   onOpenAlbum: () => void;
   onOpenLeaderboard: () => void;
@@ -52,6 +54,7 @@ export function MenuDrawer({
   onLogout,
   onOpenAuth,
   onOpenMissions,
+  onOpenSeriesPicker,
   onOpenTopUp,
   onOpenAlbum,
   onOpenLeaderboard,
@@ -129,15 +132,30 @@ export function MenuDrawer({
 
           {/* Active series info */}
           <div className="rounded-2xl border border-red-400/20 bg-red-950/25 px-3.5 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-red-300">
-              Mesin Aktif
-            </p>
-            <p className="font-display text-sm font-bold text-white">
-              {seriesName} ({seriesCode})
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-300">
-              Koleksi: <span className="font-bold text-amber-300">{uniqueOwned}</span> / {totalCards} kartu
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-red-300">
+                  Mesin Aktif
+                </p>
+                <p className="font-display text-sm font-bold text-white">
+                  {seriesName} ({seriesCode})
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-300">
+                  Koleksi: <span className="font-bold text-amber-300">{uniqueOwned}</span> / {totalCards} kartu
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSeriesPicker();
+                }}
+                className="flex shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200 hover:bg-white/20"
+              >
+                <Layers className="h-3 w-3" />
+                Seri
+              </button>
+            </div>
           </div>
 
           {/* Graphics quality */}

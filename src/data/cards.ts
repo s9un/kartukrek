@@ -22,7 +22,11 @@ export interface CardSeriesInfo {
   name: string;
   subtitle: string;
   description: string;
+  badge?: string;
   isActive: boolean;
+  isLimited?: boolean;
+  startsAt?: string;
+  endsAt?: string;
   totalCards: number;
   coinCost: number; // 1 KKCoin for AP1; future series (AP2, etc.) can use 2/3/5 KKCoin
   posterAccent: string;
@@ -131,6 +135,7 @@ export const SERIES_LIST: CardSeriesInfo[] = [
     name: 'Aegis Prime',
     subtitle: 'PART 1 • 50 UNIT',
     description: 'Seri perdana 50 unit mecha kuno peninggalan era Aegis (22 C, 14 U, 9 R, 4 SS, 1 SSR).',
+    badge: 'AKTIF',
     isActive: true,
     totalCards: 50,
     coinCost: 1,
@@ -138,6 +143,34 @@ export const SERIES_LIST: CardSeriesInfo[] = [
     posterBg: ['#0f172a', '#991b1b'],
   },
 ];
+
+export function isSeriesStarted(series: CardSeriesInfo, now = Date.now()): boolean {
+  if (!series.startsAt) return true;
+  return now >= new Date(series.startsAt).getTime();
+}
+
+export function isSeriesEnded(series: CardSeriesInfo, now = Date.now()): boolean {
+  if (!series.endsAt) return false;
+  return now > new Date(series.endsAt).getTime();
+}
+
+export function getPlayableSeries(now = Date.now()): CardSeriesInfo[] {
+  return SERIES_LIST.filter((s) => s.isActive && isSeriesStarted(s, now) && !isSeriesEnded(s, now));
+}
+
+export function formatSeriesPeriod(series: CardSeriesInfo): string | null {
+  if (!series.startsAt && !series.endsAt) return null;
+  const fmt = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  });
+  const start = series.startsAt ? fmt.format(new Date(series.startsAt)) : '';
+  const end = series.endsAt ? fmt.format(new Date(series.endsAt)) : '';
+  if (start && end) return `${start} – ${end}`;
+  return start ? `Mulai ${start}` : `Selesai ${end}`;
+}
 
 // 50 curated PURE Ancient Mecha units for Aegis Prime (AP1) — strictly zero animals
 // Classic order: #001-#022 (C), #023-#036 (U), #037-#045 (R), #046-#049 (SS), #050 (SSR)

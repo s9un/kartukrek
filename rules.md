@@ -82,11 +82,11 @@ F3. Nominal yang tidak kelipatan Rp 500 dibulatkan ke bawah; pembelian bersifat 
   - `src/utils/analytics.ts` — Helper event GA4/GTM ringan (`trackEvent`, container `GTM-KPZC7FX5`)
   - `src/components/KartuKrekMachineScene.tsx` — Model 3D mesin vending KartuKrek merah interaktif (overlay artwork WebP asli, preview `SSR AP1 • 050` di poster, teaser kilau slot KREK 4/5) + CanvasErrorBoundary + 3 mode grafis
   - `src/utils/machineTextures.ts` — Generator procedural `CanvasTexture` (poster seri, panduan 3 langkah, panah knob, label slot koin, frame Desain B berpelat bawah rounded & teks rainbow SSR, belakang kartu ber-lore)
-  - `src/utils/sharePoster.ts` — Generator poster vertikal 9:16 (`1080×1920`) ber-tag `1st Edition • AP1` & watermark `@username`
+  - `src/utils/sharePoster.ts` — Generator poster vertikal 9:16 (`1080×1920`) untuk Reveal, Album, & Leaderboard (tag `1st Edition • AP1` & watermark `@username`)
   - `src/utils/sound.ts` — Audio engine Web Audio API + pemutar rekaman `public/audio/krek.mp3` (preload buffer nol-delay, fallback synth bila offline)
   - `src/data/cards.ts` — Katalog 50 kartu Seri 1 (`Aegis Prime`, `AP1`), config tier, `ALBUM_MILESTONES`, `getCardLore`, proporsi & roll gacha lokal/tamu
   - `public/cards/aegis-prime/` — 50 artwork WebP `512×683` `q90` (`c-001.webp` s.d. `ssr-050.webp`, total `5,24 MB`)
   - `public/` — `icon.png` (`512×512`), `icon.webp` (`512×512` `q90`), `manifest.webmanifest`, `sw.js` (`kartukrek-pwa-v2`), `ads.txt`, `privacy.html`, `terms.html`, `robots.txt`, `sitemap.xml`
-  - `src/components/MenuDrawer.tsx`, `MissionsModal.tsx`, `CardFace.tsx`, `Card3DModal.tsx`, `CardRevealModal.tsx`, `AlbumModal.tsx`, `LeaderboardModal.tsx`, `ConfettiBurst.tsx`, `AuthModal.tsx`, `UsernameModal.tsx`, `SaweriaModal.tsx`
+  - `src/components/MenuDrawer.tsx`, `MissionsModal.tsx`, `SeriesPickerModal.tsx`, `CardFace.tsx`, `Card3DModal.tsx`, `CardRevealModal.tsx`, `AlbumModal.tsx`, `LeaderboardModal.tsx`, `ConfettiBurst.tsx`, `AuthModal.tsx`, `UsernameModal.tsx`, `SaweriaModal.tsx`
   - `src/lib/supabase.ts` — Client `supabase` (`public`) & `supabaseKartukrek` (`kartukrek`)
-  - `supabase/schema.sql` — Schema terisolasi `kartukrek` lengkap dengan RLS, anti-cheat trigger, milestone claims, retention/missions, public leaderboard (tie-breaker `MAX first_obtained_at`), & RPC server-authoritative
+  - `supabase/schema.sql` — Schema terisolasi `kartukrek` lengkap dengan RLS, anti-cheat trigger, milestone claims, retention/missions atomik di dalam `pull_card()`, `salvage_card()` berbasis `rec.tier` DB, public leaderboard (tie-breaker `MAX first_obtained_at`), serta `revoke/grant` eksplisit per RPC
