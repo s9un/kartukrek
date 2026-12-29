@@ -3,8 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import {
   BookOpen,
   LogIn,
-  LogOut,
-  Settings,
+  Menu,
   Trophy,
   Volume2,
   VolumeX,
@@ -15,6 +14,8 @@ import {
   type MachinePhase,
 } from './components/KartuKrekMachineScene';
 import { CardRevealModal } from './components/CardRevealModal';
+import { MenuDrawer } from './components/MenuDrawer';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import {
   getCardsBySeries,
   rollCardLocal,
@@ -24,11 +25,21 @@ import {
   type PityState,
 } from './data/cards';
 import { isSupabaseConfigured, supabase, supabaseKartukrek } from './lib/supabase';
+import {
+  EMPTY_RETENTION_STATE,
+  MISSION_CONFIG,
+  type DailyMissionKey,
+  type RetentionState,
+} from './types/retention';
+import { trackEvent } from './utils/analytics';
 import { soundEngine } from './utils/sound';
 import { getTodayWib } from './utils/timeWib';
 
 const AlbumModal = lazy(() =>
   import('./components/AlbumModal').then((m) => ({ default: m.AlbumModal }))
+);
+const MissionsModal = lazy(() =>
+  import('./components/MissionsModal').then((m) => ({ default: m.MissionsModal }))
 );
 const LeaderboardModal = lazy(() =>
   import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
@@ -91,6 +102,21 @@ export function App() {
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(getDefaultQuality);
   const [sceneReady, setSceneReady] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const { canInstallApp, promptInstall } = usePwaInstall();
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   // Core vending state
   const [phase, setPhase] = useState<MachinePhase>('idle');
@@ -109,6 +135,7 @@ export function App() {
   const [paidCoins, setPaidCoins] = useState(0);
   const [ownedCounts, setOwnedCounts] = useState<Record<string, number>>({});
   const [claimedMilestones, setClaimedMilestones] = useState<number[]>([]);
+  const [retention, setRetention] = useState<RetentionState>(EMPTY_RETENTION_STATE);
   const [pity, setPity] = useState<PityState>({
     pullsSinceRare: 0,
     pullsSinceSS: 0,
@@ -117,11 +144,12 @@ export function App() {
 
   // Modals
   const [albumOpen, setAlbumOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [usernameOpen, setUsernameOpen] = useState(false);
   const [saweriaOpen, setSaweriaOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const insertInFlightRef = useRef(false);
   const krekBusyRef = useRef(false);
@@ -202,6 +230,24 @@ export function App() {
       if (claims) {
         setClaimedMilestones(claims.map((r) => r.target_count as number));
       }
+
+      // 6. Load retention/missions state (safe even before migration runs)
+      const { data: retData } = await supabaseKartukrek.rpc('get_retention_state');
+      if (retData) {
+        const r = retData as Record<string, unknown>;
+        setRetention({
+          streakDays: Number(r.streak_days ?? 0),
+          playedToday: Boolean(r.played_today),
+          dailyPlays: Number(r.daily_plays ?? 0),
+          dailyUncommonHits: Number(r.daily_uncommon_hits ?? 0),
+          dailyShares: Number(r.daily_shares ?? 0),
+          dailyClaimedPlays: Boolean(r.daily_claimed_plays),
+          dailyClaimedUncommon: Boolean(r.daily_claimed_uncommon),
+          dailyClaimedShare: Boolean(r.daily_claimed_share),
+          weeklyPulls: Number(r.weekly_pulls ?? 0),
+          weeklyRewardClaimed: Boolean(r.weekly_reward_claimed),
+        });
+      }
     },
     [activeSeries.id, showToast]
   );
@@ -232,6 +278,7 @@ export function App() {
         setPaidCoins(0);
         setOwnedCounts({});
         setClaimedMilestones([]);
+        setRetention(EMPTY_RETENTION_STATE);
         setPity({ pullsSinceRare: 0, pullsSinceSS: 0, pullsSinceSSR: 0 });
       }
     });
@@ -251,7 +298,6 @@ export function App() {
 
   const handleQualityChange = useCallback((q: GraphicsQuality) => {
     setGraphicsQuality(q);
-    setSettingsOpen(false);
     try {
       localStorage.setItem(QUALITY_STORAGE_KEY, q);
     } catch {
@@ -341,6 +387,32 @@ export function App() {
 
     // Save to local owned counts right away so Album updates after reveal
     setOwnedCounts((prev) => ({ ...prev, [matched.id]: res.quantity }));
+    trackEvent('pull_card', { series: activeSeries.id, tier: res.tier, is_new: res.is_new });
+
+    // Record play retention (non-blocking; safe even before SQL migration)
+    supabaseKartukrek
+      .rpc('record_play_retention', { p_tier: res.tier })
+      .then(({ data: retRes }) => {
+        if (!retRes) return;
+        const r = retRes as Record<string, unknown>;
+        setRetention({
+          streakDays: Number(r.streak_days ?? 0),
+          playedToday: Boolean(r.played_today),
+          dailyPlays: Number(r.daily_plays ?? 0),
+          dailyUncommonHits: Number(r.daily_uncommon_hits ?? 0),
+          dailyShares: Number(r.daily_shares ?? 0),
+          dailyClaimedPlays: Boolean(r.daily_claimed_plays),
+          dailyClaimedUncommon: Boolean(r.daily_claimed_uncommon),
+          dailyClaimedShare: Boolean(r.daily_claimed_share),
+          weeklyPulls: Number(r.weekly_pulls ?? 0),
+          weeklyRewardClaimed: Boolean(r.weekly_reward_claimed),
+        });
+        if (typeof r.free_coins === 'number') setFreeCoins(r.free_coins);
+        const bonus = Number(r.streak_bonus_coins ?? 0);
+        if (bonus > 0) {
+          showToast(`Bonus Play Streak! +${bonus} KKCoin Free`, 'ok');
+        }
+      });
 
     soundEngine.preloadKrek();
     soundEngine.playCoinInsert();
@@ -435,6 +507,7 @@ export function App() {
       };
       setOwnedCounts((prev) => ({ ...prev, [card.id]: res.new_quantity }));
       setFreeCoins(res.free_coins);
+      trackEvent('salvage_card', { tier: card.tier, coins: res.coins_earned });
       showToast(`Berhasil tukar! +${res.coins_earned} KKCoin Free`, 'ok');
     },
     [showToast, user]
@@ -454,14 +527,83 @@ export function App() {
       const res = data as { free_coins: number; reward_coins: number };
       setClaimedMilestones((prev) => (prev.includes(target) ? prev : [...prev, target]));
       setFreeCoins(res.free_coins);
+      trackEvent('claim_milestone', { target, coins: res.reward_coins });
       showToast(`Milestone ${target} kartu diklaim! +${res.reward_coins} KKCoin Free`, 'ok');
     },
     [activeSeries.id, showToast, user]
   );
 
+  const handleShareComplete = useCallback(
+    (card: CardItem) => {
+      trackEvent('share_poster', { card_id: card.id, tier: card.tier });
+      if (!user || !supabaseKartukrek) return;
+      supabaseKartukrek.rpc('record_share_event').then(({ data }) => {
+        if (data && typeof (data as Record<string, unknown>).daily_shares === 'number') {
+          setRetention((prev) => ({
+            ...prev,
+            dailyShares: Number((data as Record<string, unknown>).daily_shares),
+          }));
+        }
+      });
+    },
+    [user]
+  );
+
+  const handleClaimDailyMission = useCallback(
+    async (key: DailyMissionKey) => {
+      if (!user || !supabaseKartukrek) return;
+      const { data, error } = await supabaseKartukrek.rpc('claim_daily_mission', {
+        mission_key: key,
+      });
+      if (error) {
+        showToast(error.message, 'err');
+        return;
+      }
+      const res = data as { free_coins: number; reward_coins: number };
+      setFreeCoins(res.free_coins);
+      setRetention((prev) => ({
+        ...prev,
+        dailyClaimedPlays: key === 'plays' ? true : prev.dailyClaimedPlays,
+        dailyClaimedUncommon: key === 'uncommon' ? true : prev.dailyClaimedUncommon,
+        dailyClaimedShare: key === 'share' ? true : prev.dailyClaimedShare,
+      }));
+      trackEvent('claim_daily_mission', { mission: key, coins: res.reward_coins });
+      showToast(`Misi selesai! +${res.reward_coins} KKCoin Free`, 'ok');
+    },
+    [showToast, user]
+  );
+
+  const handleClaimWeeklyMission = useCallback(async () => {
+    if (!user || !supabaseKartukrek) return;
+    const { data, error } = await supabaseKartukrek.rpc('claim_weekly_mission');
+    if (error) {
+      showToast(error.message, 'err');
+      return;
+    }
+    const res = data as { free_coins: number; reward_coins: number };
+    setFreeCoins(res.free_coins);
+    setRetention((prev) => ({ ...prev, weeklyRewardClaimed: true }));
+    trackEvent('claim_weekly_mission', { coins: res.reward_coins });
+    showToast(`Target mingguan tercapai! +${res.reward_coins} KKCoin Free`, 'ok');
+  }, [showToast, user]);
+
+  const hasClaimableMission =
+    (retention.dailyPlays >= MISSION_CONFIG.dailyPlayTarget && !retention.dailyClaimedPlays) ||
+    (retention.dailyUncommonHits >= MISSION_CONFIG.dailyUncommonTarget && !retention.dailyClaimedUncommon) ||
+    (retention.dailyShares >= MISSION_CONFIG.dailyShareTarget && !retention.dailyClaimedShare) ||
+    (retention.weeklyPulls >= MISSION_CONFIG.weeklyPullTarget && !retention.weeklyRewardClaimed);
+
   // Space / Enter shortcut
   useEffect(() => {
-    const anyModal = revealOpen || albumOpen || leaderboardOpen || authOpen || usernameOpen || saweriaOpen;
+    const anyModal =
+      revealOpen ||
+      albumOpen ||
+      missionsOpen ||
+      leaderboardOpen ||
+      authOpen ||
+      usernameOpen ||
+      saweriaOpen ||
+      menuOpen;
     if (anyModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'Enter') {
@@ -473,14 +615,22 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [albumOpen, authOpen, handleInsertCoin, handleKnobTurn, handleTakeCard, leaderboardOpen, phase, revealOpen, saweriaOpen, usernameOpen]);
+  }, [albumOpen, authOpen, handleInsertCoin, handleKnobTurn, handleTakeCard, leaderboardOpen, menuOpen, missionsOpen, phase, revealOpen, saweriaOpen, usernameOpen]);
 
   const uniqueOwned = useMemo(
     () => seriesCards.filter((c) => (ownedCounts[c.id] ?? 0) > 0).length,
     [ownedCounts, seriesCards]
   );
 
-  const anyModalPaused = revealOpen || albumOpen || leaderboardOpen || authOpen || usernameOpen || saweriaOpen;
+  const anyModalPaused =
+    revealOpen ||
+    albumOpen ||
+    missionsOpen ||
+    leaderboardOpen ||
+    authOpen ||
+    usernameOpen ||
+    saweriaOpen ||
+    menuOpen;
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#14090b] select-none">
@@ -504,14 +654,24 @@ export function App() {
         className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 pb-2 sm:px-4"
         style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
       >
-        {/* Left: Brand & Series pill */}
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-red-400/30 bg-[#1a0b0e]/90 px-3 py-1.5 shadow-lg">
-          <span className="font-display text-sm font-bold tracking-wide text-amber-300 sm:text-base">
-            KartuKrek
-          </span>
-          <span className="rounded-md bg-red-600/80 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-            {activeSeries.code}
-          </span>
+        {/* Left: Menu button + Brand & Series pill */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Buka Menu"
+            className="rounded-2xl border border-white/15 bg-[#1a0b0e]/90 p-2 text-slate-100 shadow-lg hover:bg-white/10"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <div className="flex items-center gap-2 rounded-2xl border border-red-400/30 bg-[#1a0b0e]/90 px-3 py-1.5 shadow-lg">
+            <span className="font-display text-sm font-bold tracking-wide text-amber-300 sm:text-base">
+              KartuKrek
+            </span>
+            <span className="rounded-md bg-red-600/80 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+              {activeSeries.code}
+            </span>
+          </div>
         </div>
 
         {/* Center/Right: Coins + Actions */}
@@ -575,68 +735,6 @@ export function App() {
           >
             {muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4 text-emerald-300" />}
           </button>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen((v) => !v)}
-              aria-label="Pengaturan"
-              className="rounded-2xl border border-white/15 bg-[#1a0b0e]/90 p-2 text-slate-200 shadow-lg hover:bg-white/10"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-
-            {settingsOpen && (
-              <div className="absolute right-0 top-11 w-48 rounded-2xl border border-white/15 bg-[#1b0c0f] p-2.5 shadow-2xl">
-                <p className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Kualitas Grafis
-                </p>
-                <div className="grid grid-cols-3 gap-1">
-                  {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => handleQualityChange(q)}
-                      className={`rounded-lg py-1.5 text-[10px] font-bold capitalize transition ${
-                        graphicsQuality === q
-                          ? 'bg-red-600 text-white'
-                          : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      {q === 'low' ? 'Rendah' : q === 'medium' ? 'Normal' : 'Tinggi'}
-                    </button>
-                  ))}
-                </div>
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSettingsOpen(false);
-                      supabase?.auth.signOut();
-                    }}
-                    className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/5 py-1.5 text-[11px] font-bold text-red-300 hover:bg-white/10"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Keluar {username ? `(@${username})` : ''}
-                  </button>
-                ) : (
-                  isSupabaseConfigured && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSettingsOpen(false);
-                        setAuthOpen(true);
-                      }}
-                      className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500/20 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      Login Google
-                    </button>
-                  )
-                )}
-              </div>
-            )}
-          </div>
         </div>
       </header>
 
@@ -681,6 +779,20 @@ export function App() {
           </div>
         )}
 
+        {/* Online/Offline status indicator */}
+        <div
+          className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[9.5px] font-bold ${
+            isOnline
+              ? 'border-emerald-400/30 bg-[#1a0b0e]/85 text-emerald-300'
+              : 'border-red-400/50 bg-red-950/90 text-red-200'
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-red-400'}`}
+          />
+          {isOnline ? 'Online' : 'Offline — cek koneksi'}
+        </div>
+
         {/* Polished transparent pity progress bars + daily login rhythm hint */}
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-white/10 bg-[#1a0b0e]/88 px-3 py-1.5 shadow-lg">
           <div className="flex items-center gap-2.5 text-[9.5px] font-bold text-slate-300">
@@ -711,6 +823,38 @@ export function App() {
         </div>
       </footer>
 
+      {/* Menu Drawer */}
+      <MenuDrawer
+        open={menuOpen}
+        isLoggedIn={Boolean(user)}
+        username={username}
+        seriesCode={activeSeries.code}
+        seriesName={activeSeries.name}
+        uniqueOwned={uniqueOwned}
+        totalCards={seriesCards.length}
+        graphicsQuality={graphicsQuality}
+        hasClaimableMission={hasClaimableMission}
+        canInstallApp={canInstallApp}
+        muted={muted}
+        onClose={() => setMenuOpen(false)}
+        onLogout={() => supabase?.auth.signOut()}
+        onOpenAuth={() => setAuthOpen(true)}
+        onOpenMissions={() => setMissionsOpen(true)}
+        onOpenTopUp={() => {
+          trackEvent('open_saweria');
+          setSaweriaOpen(true);
+        }}
+        onOpenAlbum={() => setAlbumOpen(true)}
+        onOpenLeaderboard={() => setLeaderboardOpen(true)}
+        onGraphicsQualityChange={handleQualityChange}
+        onToggleMute={() => {
+          const next = !muted;
+          setMuted(next);
+          soundEngine.setMuted(next);
+        }}
+        onInstallApp={promptInstall}
+      />
+
       {/* Reveal Modal */}
       <CardRevealModal
         card={revealOpen ? pendingCard : null}
@@ -718,6 +862,7 @@ export function App() {
         isGuest={!user}
         hitPity={pendingHitPity}
         username={username}
+        onShareComplete={handleShareComplete}
         onClose={handleCloseReveal}
         onPlayAgain={handlePlayAgain}
       />
@@ -734,6 +879,14 @@ export function App() {
           onClose={() => setAlbumOpen(false)}
           onSalvage={handleSalvageCard}
           onClaimMilestone={handleClaimMilestone}
+          onShareComplete={handleShareComplete}
+        />
+        <MissionsModal
+          open={missionsOpen}
+          state={retention}
+          onClaimDaily={handleClaimDailyMission}
+          onClaimWeekly={handleClaimWeeklyMission}
+          onClose={() => setMissionsOpen(false)}
         />
         <LeaderboardModal
           open={leaderboardOpen}

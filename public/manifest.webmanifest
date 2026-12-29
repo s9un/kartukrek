@@ -1,0 +1,27 @@
+{
+  "name": "KartuKrek — Mesin Vending Kartu 3D",
+  "short_name": "KartuKrek",
+  "description": "Mainkan KartuKrek, game mesin vending kartu 3D online gratis di browser HP dan desktop! Masukkan KKCoin, putar knob 5× bunyi krek, dan koleksi 50 kartu Aegis Prime.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14090b",
+  "theme_color": "#14090b",
+  "lang": "id",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

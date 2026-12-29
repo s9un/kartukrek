@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LogIn, X } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { trackEvent } from '../utils/analytics';
 
 const GOOGLE_CLIENT_ID = (
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
@@ -93,6 +94,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             if (error) {
               setErrorMsg(error.message);
             } else {
+              trackEvent('login_success', { method: 'google_gis' });
               onCloseRef.current();
             }
           },
@@ -132,6 +134,8 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
     if (error) {
       setErrorMsg(error.message);
       setLoading(false);
+    } else {
+      trackEvent('login_success', { method: 'google_oauth' });
     }
   };
 
@@ -206,6 +210,28 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           >
             Lanjut Mode Tamu (Gratis 3×/hari)
           </button>
+
+          <p className="pt-1 text-center text-[11px] leading-relaxed text-slate-400">
+            Dengan masuk, Anda menyetujui{' '}
+            <a
+              href="./terms.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-300 underline hover:text-amber-200"
+            >
+              Syarat &amp; Ketentuan
+            </a>{' '}
+            dan{' '}
+            <a
+              href="./privacy.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-300 underline hover:text-amber-200"
+            >
+              Kebijakan Privasi
+            </a>
+            .
+          </p>
         </div>
       </div>
     </div>

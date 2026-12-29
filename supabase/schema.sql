@@ -476,7 +476,7 @@ $$;
 
 revoke all on function kartukrek.claim_milestone(text, integer) from public, anon;
 
--- 12. Public Collector Leaderboard (top 20 per series)
+-- 12. Public Collector Leaderboard (top 20 per series; tie-breaker matches CAPIT: earliest MAX first_obtained_at)
 create or replace function kartukrek.get_leaderboard(target_series text default 'aegis-prime')
 returns table (
   username text,
@@ -498,11 +498,293 @@ as $$
   where uc.series_id = target_series
     and p.username is not null
   group by p.id, p.username, w.total_pulls
-  order by unique_cards desc, ssr_count desc, total_pulls asc
+  order by
+    unique_cards desc,
+    ssr_count desc,
+    max(uc.first_obtained_at) filter (where uc.quantity > 0) asc nulls last,
+    total_pulls asc
   limit 20;
 $$;
 
 grant execute on function kartukrek.get_leaderboard(text) to anon, authenticated;
+
+-- 13. Retention & Missions (Play Streak 7 days, 3 Daily Missions, Weekly Target — GMT+7 WIB)
+create table if not exists kartukrek.retention (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  streak_days integer not null default 0 check (streak_days >= 0),
+  last_play_date date,
+  daily_date date,
+  daily_plays integer not null default 0 check (daily_plays >= 0),
+  daily_uncommon_hits integer not null default 0 check (daily_uncommon_hits >= 0),
+  daily_shares integer not null default 0 check (daily_shares >= 0),
+  daily_claimed_plays boolean not null default false,
+  daily_claimed_uncommon boolean not null default false,
+  daily_claimed_share boolean not null default false,
+  week_start_date date,
+  weekly_pulls integer not null default 0 check (weekly_pulls >= 0),
+  weekly_reward_claimed boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+grant select on kartukrek.retention to authenticated;
+revoke insert, update, delete on kartukrek.retention from anon, authenticated;
+alter table kartukrek.retention enable row level security;
+
+drop policy if exists "Users read own KartuKrek retention" on kartukrek.retention;
+create policy "Users read own KartuKrek retention" on kartukrek.retention for select using (auth.uid() = user_id);
+
+drop trigger if exists trg_kartukrek_guard_retention on kartukrek.retention;
+create trigger trg_kartukrek_guard_retention
+  before insert or update on kartukrek.retention
+  for each row execute function kartukrek.guard_client_mutation();
+
+create or replace function kartukrek.get_retention_state()
+returns jsonb
+language plpgsql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+  today_wib date := (now() at time zone 'Asia/Jakarta')::date;
+  week_start date := date_trunc('week', (now() at time zone 'Asia/Jakarta'))::date;
+  r record;
+  eff_streak integer := 0;
+  same_day boolean := false;
+  same_week boolean := false;
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  select * into r from kartukrek.retention where user_id = uid;
+  if not found then
+    return jsonb_build_object(
+      'streak_days', 0, 'played_today', false,
+      'daily_plays', 0, 'daily_uncommon_hits', 0, 'daily_shares', 0,
+      'daily_claimed_plays', false, 'daily_claimed_uncommon', false, 'daily_claimed_share', false,
+      'weekly_pulls', 0, 'weekly_reward_claimed', false
+    );
+  end if;
+
+  same_day := (r.daily_date = today_wib);
+  same_week := (r.week_start_date = week_start);
+  if r.last_play_date = today_wib or r.last_play_date = (today_wib - 1) then
+    eff_streak := r.streak_days;
+  else
+    eff_streak := 0;
+  end if;
+
+  return jsonb_build_object(
+    'streak_days', eff_streak,
+    'played_today', (r.last_play_date = today_wib),
+    'daily_plays', case when same_day then r.daily_plays else 0 end,
+    'daily_uncommon_hits', case when same_day then r.daily_uncommon_hits else 0 end,
+    'daily_shares', case when same_day then r.daily_shares else 0 end,
+    'daily_claimed_plays', case when same_day then r.daily_claimed_plays else false end,
+    'daily_claimed_uncommon', case when same_day then r.daily_claimed_uncommon else false end,
+    'daily_claimed_share', case when same_day then r.daily_claimed_share else false end,
+    'weekly_pulls', case when same_week then r.weekly_pulls else 0 end,
+    'weekly_reward_claimed', case when same_week then r.weekly_reward_claimed else false end
+  );
+end;
+$$;
+
+create or replace function kartukrek.record_play_retention(p_tier text)
+returns jsonb
+language plpgsql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+  today_wib date := (now() at time zone 'Asia/Jakarta')::date;
+  week_start date := date_trunc('week', (now() at time zone 'Asia/Jakarta'))::date;
+  r record;
+  next_streak integer;
+  streak_bonus integer := 0;
+  is_u_plus boolean := p_tier in ('uncommon', 'rare', 'ss', 'ssr');
+  new_free integer := null;
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  perform set_config('kartukrek.trusted_rpc', '1', true);
+
+  select * into r from kartukrek.retention where user_id = uid for update;
+  if not found then
+    insert into kartukrek.retention (
+      user_id, streak_days, last_play_date,
+      daily_date, daily_plays, daily_uncommon_hits, daily_shares,
+      week_start_date, weekly_pulls
+    ) values (
+      uid, 1, today_wib,
+      today_wib, 1, case when is_u_plus then 1 else 0 end, 0,
+      week_start, 1
+    ) returning * into r;
+  else
+    if r.last_play_date = today_wib then
+      next_streak := r.streak_days;
+    elsif r.last_play_date = (today_wib - 1) then
+      next_streak := case when r.streak_days >= 7 then 1 else r.streak_days + 1 end;
+      if next_streak = 3 then streak_bonus := 1;
+      elsif next_streak = 7 then streak_bonus := 3;
+      end if;
+    else
+      next_streak := 1;
+    end if;
+
+    update kartukrek.retention
+    set streak_days = next_streak,
+        last_play_date = today_wib,
+        daily_date = today_wib,
+        daily_plays = case when daily_date = today_wib then daily_plays + 1 else 1 end,
+        daily_uncommon_hits = case
+          when daily_date = today_wib then daily_uncommon_hits + (case when is_u_plus then 1 else 0 end)
+          else (case when is_u_plus then 1 else 0 end)
+        end,
+        daily_shares = case when daily_date = today_wib then daily_shares else 0 end,
+        daily_claimed_plays = case when daily_date = today_wib then daily_claimed_plays else false end,
+        daily_claimed_uncommon = case when daily_date = today_wib then daily_claimed_uncommon else false end,
+        daily_claimed_share = case when daily_date = today_wib then daily_claimed_share else false end,
+        week_start_date = week_start,
+        weekly_pulls = case when week_start_date = week_start then weekly_pulls + 1 else 1 end,
+        weekly_reward_claimed = case when week_start_date = week_start then weekly_reward_claimed else false end,
+        updated_at = now()
+    where user_id = uid
+    returning * into r;
+  end if;
+
+  if streak_bonus > 0 then
+    update kartukrek.wallets
+    set free_coins = free_coins + streak_bonus,
+        updated_at = now()
+    where user_id = uid
+    returning free_coins into new_free;
+  end if;
+
+  perform set_config('kartukrek.trusted_rpc', '0', true);
+
+  return jsonb_build_object(
+    'streak_days', r.streak_days,
+    'played_today', true,
+    'daily_plays', r.daily_plays,
+    'daily_uncommon_hits', r.daily_uncommon_hits,
+    'daily_shares', r.daily_shares,
+    'daily_claimed_plays', r.daily_claimed_plays,
+    'daily_claimed_uncommon', r.daily_claimed_uncommon,
+    'daily_claimed_share', r.daily_claimed_share,
+    'weekly_pulls', r.weekly_pulls,
+    'weekly_reward_claimed', r.weekly_reward_claimed,
+    'streak_bonus_coins', streak_bonus,
+    'free_coins', new_free
+  );
+end;
+$$;
+
+create or replace function kartukrek.record_share_event()
+returns jsonb
+language plpgsql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+  today_wib date := (now() at time zone 'Asia/Jakarta')::date;
+  new_shares integer;
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  perform set_config('kartukrek.trusted_rpc', '1', true);
+
+  insert into kartukrek.retention (user_id, daily_date, daily_shares)
+  values (uid, today_wib, 1)
+  on conflict (user_id) do update
+    set daily_date = today_wib,
+        daily_shares = case when kartukrek.retention.daily_date = today_wib then kartukrek.retention.daily_shares + 1 else 1 end,
+        daily_claimed_plays = case when kartukrek.retention.daily_date = today_wib then kartukrek.retention.daily_claimed_plays else false end,
+        daily_claimed_uncommon = case when kartukrek.retention.daily_date = today_wib then kartukrek.retention.daily_claimed_uncommon else false end,
+        daily_claimed_share = case when kartukrek.retention.daily_date = today_wib then kartukrek.retention.daily_claimed_share else false end,
+        updated_at = now()
+  returning daily_shares into new_shares;
+
+  perform set_config('kartukrek.trusted_rpc', '0', true);
+  return jsonb_build_object('daily_shares', new_shares);
+end;
+$$;
+
+create or replace function kartukrek.claim_daily_mission(mission_key text)
+returns jsonb
+language plpgsql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+  today_wib date := (now() at time zone 'Asia/Jakarta')::date;
+  r record;
+  reward integer := 1;
+  new_free integer;
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  select * into r from kartukrek.retention where user_id = uid for update;
+  if not found or r.daily_date <> today_wib then
+    raise exception 'Misi belum selesai hari ini';
+  end if;
+
+  perform set_config('kartukrek.trusted_rpc', '1', true);
+
+  if mission_key = 'plays' then
+    if r.daily_plays < 3 or r.daily_claimed_plays then raise exception 'Misi tidak dapat diklaim'; end if;
+    update kartukrek.retention set daily_claimed_plays = true, updated_at = now() where user_id = uid;
+  elsif mission_key = 'uncommon' then
+    if r.daily_uncommon_hits < 1 or r.daily_claimed_uncommon then raise exception 'Misi tidak dapat diklaim'; end if;
+    update kartukrek.retention set daily_claimed_uncommon = true, updated_at = now() where user_id = uid;
+  elsif mission_key = 'share' then
+    if r.daily_shares < 1 or r.daily_claimed_share then raise exception 'Misi tidak dapat diklaim'; end if;
+    update kartukrek.retention set daily_claimed_share = true, updated_at = now() where user_id = uid;
+  else
+    raise exception 'Misi tidak valid';
+  end if;
+
+  update kartukrek.wallets
+  set free_coins = free_coins + reward,
+      updated_at = now()
+  where user_id = uid
+  returning free_coins into new_free;
+
+  perform set_config('kartukrek.trusted_rpc', '0', true);
+  return jsonb_build_object('reward_coins', reward, 'free_coins', new_free);
+end;
+$$;
+
+create or replace function kartukrek.claim_weekly_mission()
+returns jsonb
+language plpgsql
+security definer set search_path = kartukrek, public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+  week_start date := date_trunc('week', (now() at time zone 'Asia/Jakarta'))::date;
+  r record;
+  reward integer := 3;
+  new_free integer;
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  select * into r from kartukrek.retention where user_id = uid for update;
+  if not found or r.week_start_date <> week_start or r.weekly_pulls < 5 or r.weekly_reward_claimed then
+    raise exception 'Target mingguan belum dapat diklaim';
+  end if;
+
+  perform set_config('kartukrek.trusted_rpc', '1', true);
+
+  update kartukrek.retention set weekly_reward_claimed = true, updated_at = now() where user_id = uid;
+  update kartukrek.wallets
+  set free_coins = free_coins + reward,
+      updated_at = now()
+  where user_id = uid
+  returning free_coins into new_free;
+
+  perform set_config('kartukrek.trusted_rpc', '0', true);
+  return jsonb_build_object('reward_coins', reward, 'free_coins', new_free);
+end;
+$$;
+
+revoke all on function kartukrek.get_retention_state() from public, anon;
+revoke all on function kartukrek.record_play_retention(text) from public, anon;
+revoke all on function kartukrek.record_share_event() from public, anon;
+revoke all on function kartukrek.claim_daily_mission(text) from public, anon;
+revoke all on function kartukrek.claim_weekly_mission() from public, anon;
 revoke all on function kartukrek.pull_card(text) from public, anon;
 revoke all on function kartukrek.salvage_card(text, text, text) from public, anon;
 revoke all on function kartukrek.credit_paid_coins(uuid, integer) from public, anon, authenticated;

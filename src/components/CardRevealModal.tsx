@@ -15,6 +15,7 @@ interface CardRevealModalProps {
   isGuest: boolean;
   hitPity: CardTier | null;
   username?: string | null;
+  onShareComplete?: (card: CardItem) => void;
   onClose: () => void;
   onPlayAgain: () => void;
 }
@@ -25,6 +26,7 @@ export function CardRevealModal({
   isGuest,
   hitPity,
   username,
+  onShareComplete,
   onClose,
   onPlayAgain,
 }: CardRevealModalProps) {
@@ -52,12 +54,13 @@ export function CardRevealModal({
         a.download = `kartukrek-${card.id}.png`;
         a.click();
       }
+      onShareComplete?.(card);
     } catch {
       // Ignore cancelled share
     } finally {
       setSharing(false);
     }
-  }, [card, sharing, username]);
+  }, [card, onShareComplete, sharing, username]);
 
   if (!card) return null;
   const cfg = CARD_TIER_CONFIG[card.tier];

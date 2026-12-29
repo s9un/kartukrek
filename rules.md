@@ -58,13 +58,17 @@ F1. Harga per **1 KKCoin Paid** adalah **Rp 500** (misal Rp 1.000 = 2 KKCoin Pai
 F2. Routing prefix pesan Saweria pada webhook terpusat `sgun-core`: **`KKCoin:<username>`** → schema `kartukrek` (`kartukrek.wallets.paid_coins`).
 F3. Nominal yang tidak kelipatan Rp 500 dibulatkan ke bawah; pembelian bersifat non-refundable.
 
-[G. FITUR PEMICU KOLEKSI & GACHA IP ORIGINAL (SUDAH AKTIF)]
+[G. FITUR PEMICU KOLEKSI, RETENSI & GACHA IP ORIGINAL (SUDAH AKTIF)]
 1. **Teaser kilau di slot kartu** saat KREK ke-4/5 sebelum kartu **SS** (emas) atau **SSR** (magenta/pelangi) keluar.
 2. **Hadiah milestone & bar progres Album** (`10 → +2`, `25 → +5`, `40 → +10`, `50 → +20 KKCoin Free` + badge **`AP1 Master`**).
 3. **Lore / *flavor text* 1–2 kalimat** di sisi belakang kartu **Inspect 3D 360°** & caption bawah canvas.
-4. **Leaderboard kolektor (`get_leaderboard`) & Share Poster 9:16** (tag `1st Edition • AP1`, lore, & watermark `@username`).
+4. **Leaderboard kolektor (`get_leaderboard`) & Share Poster 9:16** (tie-breaker: kartu unik terbanyak → SSR terbanyak → `MAX(first_obtained_at)` paling awal → total putaran; poster ber-tag `1st Edition • AP1`, lore, & watermark `@username`).
 5. **Preview `SSR AP1 • 050`** berbingkai emas langsung di poster depan mesin vending 3D.
 6. **Pity transparan** dengan progress bar mini (`R x/10`, `SS x/30`, `SSR x/80`) & pengingat login harian (`+5 KKCoin Free • reset 00:00 WIB`).
+7. **Misi & Play Streak 7 Hari** *(nilai bonus bersifat sementara dan dapat di-adjust menjelang rilis)*:
+   - Play Streak 7 Hari: Hari ke-3 bonus `+1 KKCoin Free`, Hari ke-7 bonus `+3 KKCoin Free`.
+   - 3 Misi Harian (`+1 KKCoin Free` masing-masing): *Putar Mesin 3×*, *Tarik Kartu U+/R+ 1×*, *Share Poster 1×*.
+   - Target Mingguan (reset Senin 00:00 WIB): *Putar Mesin 5×* → `+3 KKCoin Free`.
 
 
 === REFERENSI TEKNIS (TIDAK PERLU DISALIN KE NOTEPAD) ===
@@ -72,13 +76,17 @@ F3. Nominal yang tidak kelipatan Rp 500 dibulatkan ke bawah; pembelian bersifat 
 - Stack: Vite + React + TypeScript + Three.js (`@react-three/fiber`, `@react-three/drei`) + Tailwind CSS + Supabase (`public` core + `kartukrek` schema)
 - Sengaja **tidak memakai Rapier** agar ukuran bundle jauh lebih ringan (~2,2 MB lebih hemat) dan lancar di HP low-end.
 - File utama:
-  - `src/App.tsx` — State utama mesin vending, auth/wallet/pity/milestone `sgun-core`, leaderboard, shortcut keyboard, HUD & bar pity mini
+  - `src/App.tsx` — State utama mesin vending, auth/wallet/pity/milestone/retensi `sgun-core`, leaderboard, indikator Online/Offline, MenuDrawer, shortcut keyboard, HUD & bar pity mini
+  - `src/hooks/usePwaInstall.ts` — Hook install prompt PWA
+  - `src/types/retention.ts` — Tipe & konfigurasi reward Misi & Play Streak (`MISSION_CONFIG`)
+  - `src/utils/analytics.ts` — Helper event GA4/GTM ringan (`trackEvent`, container `GTM-KPZC7FX5`)
   - `src/components/KartuKrekMachineScene.tsx` — Model 3D mesin vending KartuKrek merah interaktif (overlay artwork WebP asli, preview `SSR AP1 • 050` di poster, teaser kilau slot KREK 4/5) + CanvasErrorBoundary + 3 mode grafis
   - `src/utils/machineTextures.ts` — Generator procedural `CanvasTexture` (poster seri, panduan 3 langkah, panah knob, label slot koin, frame Desain B berpelat bawah rounded & teks rainbow SSR, belakang kartu ber-lore)
   - `src/utils/sharePoster.ts` — Generator poster vertikal 9:16 (`1080×1920`) ber-tag `1st Edition • AP1` & watermark `@username`
   - `src/utils/sound.ts` — Audio engine Web Audio API + pemutar rekaman `public/audio/krek.mp3` (preload buffer nol-delay, fallback synth bila offline)
   - `src/data/cards.ts` — Katalog 50 kartu Seri 1 (`Aegis Prime`, `AP1`), config tier, `ALBUM_MILESTONES`, `getCardLore`, proporsi & roll gacha lokal/tamu
   - `public/cards/aegis-prime/` — 50 artwork WebP `512×683` `q90` (`c-001.webp` s.d. `ssr-050.webp`, total `5,24 MB`)
-  - `src/components/CardFace.tsx`, `Card3DModal.tsx`, `CardRevealModal.tsx`, `AlbumModal.tsx`, `LeaderboardModal.tsx`, `ConfettiBurst.tsx`, `AuthModal.tsx`, `UsernameModal.tsx`, `SaweriaModal.tsx`
+  - `public/` — `icon.png` (`512×512`), `icon.webp` (`512×512` `q90`), `manifest.webmanifest`, `sw.js` (`kartukrek-pwa-v2`), `ads.txt`, `privacy.html`, `terms.html`, `robots.txt`, `sitemap.xml`
+  - `src/components/MenuDrawer.tsx`, `MissionsModal.tsx`, `CardFace.tsx`, `Card3DModal.tsx`, `CardRevealModal.tsx`, `AlbumModal.tsx`, `LeaderboardModal.tsx`, `ConfettiBurst.tsx`, `AuthModal.tsx`, `UsernameModal.tsx`, `SaweriaModal.tsx`
   - `src/lib/supabase.ts` — Client `supabase` (`public`) & `supabaseKartukrek` (`kartukrek`)
-  - `supabase/schema.sql` — Schema terisolasi `kartukrek` lengkap dengan RLS, anti-cheat trigger, milestone claims, public leaderboard, & RPC server-authoritative
+  - `supabase/schema.sql` — Schema terisolasi `kartukrek` lengkap dengan RLS, anti-cheat trigger, milestone claims, retention/missions, public leaderboard (tie-breaker `MAX first_obtained_at`), & RPC server-authoritative

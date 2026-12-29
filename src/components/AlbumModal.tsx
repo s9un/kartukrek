@@ -26,6 +26,7 @@ interface AlbumModalProps {
   onClose: () => void;
   onSalvage: (card: CardItem) => void;
   onClaimMilestone: (target: number) => void;
+  onShareComplete?: (card: CardItem) => void;
 }
 
 export function AlbumModal({
@@ -38,6 +39,7 @@ export function AlbumModal({
   onClose,
   onSalvage,
   onClaimMilestone,
+  onShareComplete,
 }: AlbumModalProps) {
   const [tierFilter, setTierFilter] = useState<'all' | CardTier>('all');
   const [selected, setSelected] = useState<CardItem | null>(null);
@@ -65,12 +67,13 @@ export function AlbumModal({
         a.download = `kartukrek-${selected.id}.png`;
         a.click();
       }
+      onShareComplete?.(selected);
     } catch {
       // Ignore cancelled share
     } finally {
       setSharing(false);
     }
-  }, [selected, sharing, username]);
+  }, [onShareComplete, selected, sharing, username]);
 
   const series = SERIES_LIST.find((s) => s.id === seriesId) ?? SERIES_LIST[0];
   const allCards = useMemo(() => getCardsBySeries(series.id), [series.id]);
